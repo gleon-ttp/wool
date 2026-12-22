@@ -6,18 +6,6 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const ease = (a, b, v) => { const t = Math.min(Math.max((v - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
-// Dettagli diversi per schermi piccoli: stessa geometria, passo di griglia più largo.
-const jobs = (small) => [
-  { name: 'rim', part: 'rim', h: small ? 0.036 : 0.026 },
-  { name: 'plate', part: 'plate', h: small ? 0.034 : 0.024 },
-  { name: 'pad', part: 'pad', h: 0.018 },
-  { name: 'rimWire', part: 'rim', h: 0.075 },
-  { name: 'plateWire', part: 'plate', h: 0.07 },
-  { name: 'padWire', part: 'pad', h: 0.08 },
-  { name: 'mouldBack', part: 'mouldBack', h: small ? 0.046 : 0.04 },
-  { name: 'mouldFront', part: 'mouldFront', h: small ? 0.046 : 0.04 },
-];
-
 function studio(renderer) {
   const s = new THREE.Scene();
   s.background = new THREE.Color(0x4d4f54);
@@ -102,12 +90,21 @@ function geometry(m) {
   return g;
 }
 
-// Spigoli vivi dello stampo, senza i trattini residui della triangolazione
-function outline(g) {
-  const e = new THREE.EdgesGeometry(g, 42), p = e.getAttribute('position').array, keep = [];
-  for (let i = 0; i < p.length; i += 6) if (Math.hypot(p[i] - p[i + 3], p[i + 1] - p[i + 4], p[i + 2] - p[i + 5]) > 0.022) keep.push(...p.subarray(i, i + 6));
-  e.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
-  return e;
+// Punti che esplodono e si ricompongono. burst va da 0 a 1: scoppio rapido, giro completo, rientro lento.
+function burstPoints(material, uniforms) {
+  material.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+      attribute vec4 fly; uniform float burst; uniform float clock;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+      float own = clamp((burst - fly.w * 0.22) / 0.78, 0.0, 1.0);
+      float away = own < 0.36 ? 1.0 - pow(1.0 - own / 0.36, 3.0) : 1.0 - smoothstep(0.36, 1.0, own);
+      float turnBy = smoothstep(0.0, 1.0, own) * 6.2831853;
+      transformed += fly.xyz * away;
+      transformed += away * 0.07 * sin(clock * vec3(0.9, 1.1, 0.8) + fly.wzy * 9.0);
+      transformed.xy = mat2(cos(turnBy), sin(turnBy), -sin(turnBy), cos(turnBy)) * transformed.xy;`);
+  };
+  return material;
 }
 
 export class Stage {
@@ -134,7 +131,9 @@ export class Stage {
     this.planes = {}; // un piano di taglio per livello
     for (const n of ['solid', 'points', 'wire']) this.planes[n] = new THREE.Plane(V(0, 1, 0), 99);
     this.parts = {};
-    this.touched = false; this.intro = reduced ? 1 : 0; this.time = 0;
+    this.touched = false; this.time = 0; this.fresh = true;
+    this.rest = 0; this.pace = 16; this.count = 0; this.quality = 1;
+    this.fly = { burst: { value: 0 }, clock: { value: 0 } };
     this.size = V(1, 1, 0);
     this.build();
   }
@@ -150,8 +149,9 @@ export class Stage {
       zebra: zebra(), draft: draft(),
       wire: new THREE.LineBasicMaterial({ color: SCAN, transparent: true, opacity: 0.75, toneMapped: false }),
       hidden: new THREE.MeshBasicMaterial({ color: 0xd3d4d5, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2, toneMapped: false }),
-      points: new THREE.PointsMaterial({ color: SCAN, size: this.small ? 0.02 : 0.016, clippingPlanes: b, toneMapped: false }),
-      ghost: new THREE.MeshStandardMaterial({ color: 0xb4b6b9, roughness: 0.9, envMapIntensity: 0.75 }),
+      points: burstPoints(new THREE.PointsMaterial({ color: SCAN, size: this.small ? 0.024 : 0.018, clippingPlanes: b, toneMapped: false }), this.fly),
+      wireCap: new THREE.MeshBasicMaterial({ color: 0x8f8bf5, side: THREE.BackSide, clippingPlanes: c, toneMapped: false }),
+      ghost: new THREE.MeshStandardMaterial({ color: 0xa9abaf, roughness: 1, envMapIntensity: 0.5 }),
       mouldBack: new THREE.MeshStandardMaterial({ color: 0x9fb3a6, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
       mouldFront: new THREE.MeshStandardMaterial({ color: 0xa9c4b3, roughness: 0.4, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }),
       edge: new THREE.LineBasicMaterial({ color: 0x23302a, transparent: true, opacity: 0.7 }),
@@ -163,7 +163,7 @@ export class Stage {
 
     this.groups = {}; // un gruppo per pezzo, così l'esploso muove tutti i livelli insieme
     for (const n of ['rim', 'plate', 'pad']) { this.groups[n] = new THREE.Group(); this.turn.add(this.groups[n]); }
-    this.layers = { solid: [], caps: [], wire: [], points: [] };
+    this.layers = { solid: [], caps: [], wire: [], wireCaps: [], points: [] };
     this.wall(); this.wordmark();
   }
 
@@ -218,17 +218,14 @@ export class Stage {
     this.scene.add(this.wallGroup);
   }
 
-  load() {
+  // Pronto quando ci sono i tre pezzi del volante; reticolo e stampo arrivano dopo.
+  load(source) {
     return new Promise((resolve, reject) => {
-      const list = jobs(this.small), worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-      let left = list.length;
-      worker.onerror = reject;
-      worker.onmessage = ({ data }) => {
-        this.receive(data);
-        if (data.name === 'pad') resolve();
-        if (--left === 0) worker.terminate();
-      };
-      worker.postMessage(list);
+      const need = new Set(['rim', 'plate', 'pad']);
+      source.onerror = reject;
+      source.onmesh = (m) => { this.receive(m); need.delete(m.name); if (!need.size) resolve(); };
+      if (source.error) reject(source.error);
+      source.queue.splice(0).forEach(source.onmesh);
     });
   }
 
@@ -236,7 +233,7 @@ export class Stage {
     const add = (group, obj, layer) => { group.add(obj); this.layers[layer].push(obj); };
     if (m.name.startsWith('mould')) {
       const mesh = new THREE.Mesh(geometry(m), this.mats[m.name]);
-      mesh.add(new THREE.LineSegments(outline(mesh.geometry), this.mats.edge));
+      mesh.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(m.edges, 3)), this.mats.edge));
       this.parts[m.name] = mesh; mesh.visible = false; this.turn.add(mesh);
     } else if (m.name.endsWith('Wire')) {
       const n = m.name.slice(0, -4), solid = geometry(m), lines = new THREE.BufferGeometry();
@@ -244,6 +241,7 @@ export class Stage {
       lines.setIndex(new THREE.BufferAttribute(m.wire, 1));
       add(this.groups[n], new THREE.LineSegments(lines, this.mats.wire), 'wire');
       add(this.groups[n], new THREE.Mesh(solid, this.mats.hidden), 'wire');
+      add(this.groups[n], new THREE.Mesh(solid, this.mats.wireCap), 'wireCaps');
     } else {
       const g = geometry(m), mesh = new THREE.Mesh(g, this.mats[m.name]);
       mesh.userData.part = m.name;
@@ -252,7 +250,17 @@ export class Stage {
       const cloud = new THREE.BufferGeometry(), src = m.position, keep = [];
       for (let i = 0; i < src.length; i += 3) if (Math.random() < 0.42) keep.push(...[0, 1, 2].map((k) => src[i + k] + (Math.random() - 0.5) * 0.016));
       cloud.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
-      add(this.groups[m.name], new THREE.Points(cloud, this.mats.points), 'points');
+      const fly = new Float32Array((keep.length / 3) * 4);
+      for (let i = 0, j = 0; i < keep.length; i += 3, j += 4) {
+        // Verso l'esterno rispetto al centro, con una parte casuale su tutti gli assi
+        const l = Math.hypot(keep[i], keep[i + 1]) || 1, far = 0.25 + 1.5 * Math.random() ** 2;
+        const r = () => (Math.random() - 0.5) * 1.5;
+        fly.set([(keep[i] / l) * far + r(), (keep[i + 1] / l) * far + r(), r() * 2.4, Math.random()], j);
+      }
+      cloud.setAttribute('fly', new THREE.BufferAttribute(fly, 4));
+      const points = new THREE.Points(cloud, this.mats.points);
+      points.frustumCulled = false;
+      add(this.groups[m.name], points, 'points');
       this.ghost.add(new THREE.Mesh(g, this.mats.ghost));
       if (m.name === 'rim') this.addStitches(g);
     }
@@ -260,17 +268,36 @@ export class Stage {
 
   resize(w, h) {
     this.size.set(w, h, 0);
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.small ? 1.75 : 2));
+    this.ratio = Math.min(devicePixelRatio, 2);
+    this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
 
-  drag(dx, dy) { this.touched = true; this.rotate(dx, dy); this.spin.set(dx, dy); }
-  rotate(dx, dy) {
-    const k = 0.0075, q = new THREE.Quaternion().setFromEuler(new THREE.Euler(dy * k, dx * k, 0));
-    this.user.premultiply(q).normalize();
+  // La rotazione segue il dito in proporzione al volante sullo schermo: stessa resa su telefono e tablet.
+  drag(dx, dy, ms) {
+    this.touched = true; this.goal = null;
+    const radius = (1.9 * this.size.y) / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.now.dist);
+    const k = 1.9 / Math.max(radius, 60);
+    this.rotate(dx * k, dy * k);
+    const mix = Math.min(1, ms / 40), v = 1000 / Math.max(ms, 4);
+    this.spin.x += (dx * k * v - this.spin.x) * mix;
+    this.spin.y += (dy * k * v - this.spin.y) * mix;
   }
+  rotate(ax, ay) { this.user.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(ay, ax, 0))).normalize(); }
+
+  // Durante il movimento, se il dispositivo fatica, cala la risoluzione; da fermo torna piena.
+  adapt(ms, moving) {
+    this.rest = moving ? 0 : this.rest + ms;
+    if (moving && ms < 200) {
+      this.pace += (ms - this.pace) * 0.12;
+      if (++this.count > 14 && this.pace > 21 && this.quality > 0.5) { this.quality -= 0.15; this.count = 0; this.pace = 16; }
+    }
+    const want = this.rest > 300 ? this.ratio : Math.max(this.ratio * this.quality, Math.min(this.ratio, 0.9));
+    if (Math.abs(want - this.renderer.getPixelRatio()) > 0.01) this.renderer.setPixelRatio(want);
+  }
+
   look(name) {
     const e = { fronte: [0, 0], retro: [0, Math.PI], lato: [0, -Math.PI / 2], tre: [-0.3, -0.62] }[name];
     this.goal = new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0], e[1], 0)).multiply(this.base.clone().invert());
@@ -283,7 +310,7 @@ export class Stage {
   frame(dt, dragging) {
     const v = this.view, n = this.now, still = this.reduced;
     this.time += dt;
-    const k = still ? 60 : 5;
+    const k = still || this.fresh ? 1e4 : 5; // al primo fotogramma si parte già in posizione
     const { stage, t } = v;
 
     const pose = {
@@ -292,22 +319,20 @@ export class Stage {
     }[stage];
     const sway = still || this.touched ? 0 : Math.sin(this.time * 0.5) * 0.09;
     this.q.setFromEuler(new THREE.Euler(pose[0], pose[1] + sway, pose[2]));
-    this.base.slerp(this.q, 1 - Math.exp(-(still ? 60 : 4) * dt));
+    this.base.slerp(this.q, 1 - Math.exp(-(k > 5 ? k : 4) * dt));
 
     if (!dragging) {
       if (this.goal) {
         this.user.slerp(this.goal, 1 - Math.exp(-k * 1.4 * dt));
         if (this.user.angleTo(this.goal) < 0.002) this.goal = null;
-      } else if (this.spin.lengthSq() > 0.01 && !still) {
-        this.rotate(this.spin.x, this.spin.y);
-        this.spin.multiplyScalar(Math.exp(-3.2 * dt));
+      } else if (this.spin.lengthSq() > 0.0004 && !still) {
+        this.rotate(this.spin.x * dt, this.spin.y * dt);
+        this.spin.multiplyScalar(Math.exp(-3.4 * dt));
       }
       if (stage !== 'inspect' && stage !== 'hero') this.user.slerp(new THREE.Quaternion(), 1 - Math.exp(-2.5 * dt));
     } else this.goal = null;
 
-    this.intro = Math.min(1, this.intro + dt / 1.4);
     this.turn.quaternion.copy(this.user).multiply(this.base);
-    if (this.intro < 1) this.turn.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), (1 - ease(0, 1, this.intro)) * -1.5));
     this.turn.updateMatrixWorld(true);
 
     // Inquadratura
@@ -350,6 +375,7 @@ export class Stage {
     this.ghost.quaternion.x *= -1; this.ghost.quaternion.y *= -1;
 
     this.renderer.render(this.scene, this.camera);
+    this.fresh = false;
   }
 
   // Decide quali livelli si vedono e dove passa il taglio
@@ -357,8 +383,10 @@ export class Stage {
     const L = this.layers;
     const show = (l, on) => { for (const o of l) o.visible = on; };
     let A = 'solid', B = null, y = 0;
+    this.fly.burst.value = stage === 'scan' && !this.reduced ? Math.min(Math.max((t - 0.16) / 0.38, 0), 1) : 0;
+    this.fly.clock.value = this.time;
     if (stage === 'scan') {
-      const steps = [[0.04, 0.26, 'solid', 'points'], [0.34, 0.56, 'points', 'wire'], [0.64, 0.9, 'wire', 'solid']];
+      const steps = [[0.02, 0.14, 'solid', 'points'], [0.57, 0.71, 'points', 'wire'], [0.78, 0.93, 'wire', 'solid']];
       for (const [s, e, from, to] of steps) {
         if (t < s) { A = from; B = null; break; }
         if (t < e) { A = from; B = to; y = 2.05 - 4.1 * ((t - s) / (e - s)); break; }
@@ -375,8 +403,9 @@ export class Stage {
     }
 
     const cutting = stage === 'inspect' && v.section > 0;
-    if (cutting) this.cut(this.planes.solid, -1, 0, 0, 2 - v.section * 2.0);
+    if (cutting) for (const n of ['solid', 'wire']) this.cut(this.planes[n], -1, 0, 0, 2 - v.section * 2.0);
     show(L.caps, active.has('solid') && (cutting || B !== null));
+    show(L.wireCaps, cutting && active.has('wire'));
 
     const special = stage === 'inspect' && this.mats[v.mode];
     for (const o of L.solid) {

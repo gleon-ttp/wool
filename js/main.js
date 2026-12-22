@@ -1,8 +1,13 @@
+import { startMeshing } from './source.js';
+
 const $ = (s) => document.querySelector(s);
 const small = matchMedia('(max-width: 860px)').matches;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canvas = $('#scena'), grip = $('#presa'), hint = $('#suggerimento'), root = document.documentElement;
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+
+let source = null, broken = null;
+try { source = startMeshing(small); } catch (e) { broken = e; }
 
 const trio = $('.trio');
 new IntersectionObserver(([e]) => trio.classList.toggle('live', e.isIntersecting)).observe(trio);
@@ -16,6 +21,7 @@ start().catch((err) => {
 });
 
 async function start() {
+  if (broken) throw broken;
   const { Stage } = await import('./stage.js');
   const stage = new Stage(canvas, { small, reduced });
   const view = stage.view;
@@ -26,14 +32,14 @@ async function start() {
   const anchors = [['pad', 0, -0.62, 0.05], ['rim', 0.15, 1.75, 0], ['plate', 0.35, -0.62, -0.1]];
 
   // --- trascinamento
-  let last = null, lastMove = 0;
+  let last = null, lastMove = 0, bar = 0, gap = [0, 1];
   const pointers = new Map();
   let pinch = 0;
   for (const el of [canvas, grip]) {
     el.addEventListener('pointerdown', (e) => {
       pointers.set(e.pointerId, [e.clientX, e.clientY]);
       el.setPointerCapture(e.pointerId);
-      last = [e.clientX, e.clientY]; pinch = 0;
+      last = [e.clientX, e.clientY]; lastMove = e.timeStamp; pinch = 0;
       stage.spin.set(0, 0); el.classList.add('drag');
     });
     el.addEventListener('pointermove', (e) => {
@@ -45,14 +51,14 @@ async function start() {
         pinch = d; last = null;
         return;
       }
-      if (last) stage.drag(e.clientX - last[0], e.clientY - last[1]);
-      last = [e.clientX, e.clientY]; lastMove = performance.now();
+      if (last) stage.drag(e.clientX - last[0], e.clientY - last[1], e.timeStamp - lastMove);
+      last = [e.clientX, e.clientY]; lastMove = e.timeStamp;
       hint.classList.add('off');
     });
     const end = (e) => {
       pointers.delete(e.pointerId);
       if (!pointers.size) el.classList.remove('drag');
-      if (performance.now() - lastMove > 80 || pinch) stage.spin.set(0, 0);
+      if (e.timeStamp - lastMove > 80 || pinch) stage.spin.set(0, 0);
       last = null;
     };
     el.addEventListener('pointerup', end);
@@ -69,16 +75,23 @@ async function start() {
     e.preventDefault(); zoom(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
   }, { passive: false });
   grip.addEventListener('keydown', (e) => {
-    const turn = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];
+    const turn = { ArrowLeft: [-0.18, 0], ArrowRight: [0.18, 0], ArrowUp: [0, -0.18], ArrowDown: [0, 0.18] }[e.key];
     if (turn) { stage.goal = null; stage.spin.set(0, 0); stage.touched = true; stage.rotate(...turn); }
     else if (e.key === '+' || e.key === '=') zoom(1.15);
     else if (e.key === '-') zoom(0.87);
     else return;
     e.preventDefault();
   });
+  // Spazio libero per il volante: sopra la barra dei comandi e, su schermi stretti, sotto il titolo
+  function measure() {
+    bar = tools.offsetHeight / innerHeight;
+    const legend = $('#legenda'), head = $('.head'), top = root.classList.contains('full') ? -canvas.offsetTop : 0;
+    gap = [head.offsetTop + head.offsetHeight + top, (legend.hidden ? tools : legend).offsetTop + top];
+  }
   const setMode = () => {
     view.mode = $('input[name=modo]:checked').value;
     $('#legenda').hidden = view.mode !== 'draft';
+    measure();
   };
   document.querySelectorAll('input[name=modo]').forEach((i) => i.addEventListener('change', setMode));
   document.querySelectorAll('[data-look]').forEach((b) => b.addEventListener('click', () => stage.look(b.dataset.look)));
@@ -90,6 +103,7 @@ async function start() {
   const setFull = (on) => {
     const y = scrollY;
     root.classList.toggle('full', on);
+    measure();
     full.setAttribute('aria-pressed', on); full.textContent = on ? 'Chiudi' : 'Schermo intero';
     if (!on) { view.zoom = 1; $('#ispezione').scrollIntoView({ behavior: 'instant' }); } else scrollTo({ top: y, behavior: 'instant' });
   };
@@ -109,17 +123,16 @@ async function start() {
     }
     if (!current) return false;
     const name = view.stage = current.dataset.stage;
-    const bar = name === 'inspect' ? tools.offsetHeight / h : 0; // il volante resta sopra la barra dei comandi
-    view.shift = narrow ? [0, name === 'inspect' ? (root.classList.contains('full') ? -0.1 : -0.06) : name === 'hero' ? -0.165 : -0.18]
+    view.shift = narrow ? [0, name === 'inspect' ? (gap[0] + gap[1]) / 2 / (h - 56) - 0.5 : name === 'hero' ? (0.28 * h + 3) / (h - 56) - 0.5 : -0.18]
       : name === 'inspect' ? [0.08, 0.01 - bar / 2] : [0.235, 0.015];
-    view.fit = narrow ? (name === 'inspect' ? 0.98 : name === 'hero' ? 0.84 : 0.9) : name === 'hero' ? 0.86 : name === 'inspect' ? Math.min(0.8, 0.9 - bar) : 0.84;
+    view.fit = narrow ? (name === 'inspect' ? Math.min(0.98, (gap[1] - gap[0] - 12) / (innerWidth * 0.8)) : name === 'hero' ? Math.min(0.84, (0.56 * h - 94) / (innerWidth * 0.93)) : 0.9) : name === 'hero' ? 0.86 : name === 'inspect' ? Math.min(0.8, 0.9 - bar) : 0.84;
     if (name !== 'inspect') view.zoom = 1;
     return true;
   }
 
   function overlay() {
     const { stage: name, t } = view;
-    const f = t < 0.15 ? 0 : t < 0.45 ? 1 : t < 0.77 ? 2 : 3;
+    const f = t < 0.08 ? 0 : t < 0.64 ? 1 : t < 0.85 ? 2 : 3;
     phases.forEach((li, i) => li.classList.toggle('on', i === f));
     const on = name === 'explode' && stage.now.explode > 0.6;
     tags.classList.toggle('on', on);
@@ -129,18 +142,22 @@ async function start() {
     });
   }
 
-  const resize = () => stage.resize(canvas.clientWidth, canvas.clientHeight);
+  const resize = () => {
+    stage.resize(canvas.clientWidth, canvas.clientHeight);
+    measure();
+  };
   addEventListener('resize', resize);
   resize();
-  await stage.load();
+  await stage.load(source);
   read();
-  canvas.classList.add('ready');
   let before = performance.now();
   stage.renderer.setAnimationLoop((now) => {
-    const dt = Math.min((now - before) / 1000, 0.05);
+    const ms = Math.max(now - before, 1), dt = Math.min(ms / 1000, 0.05), dragging = pointers.size > 0;
     before = now;
     if (!read()) return;
-    stage.frame(dt, pointers.size > 0);
+    stage.adapt(ms, dragging || view.stage !== 'inspect' || stage.goal || stage.spin.lengthSq() > 0.01);
+    stage.frame(dt, dragging);
+    if (!canvas.classList.contains('ready')) { canvas.classList.add('ready'); document.body.classList.add('live'); }
     overlay();
   });
 }

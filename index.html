@@ -10,7 +10,10 @@
 <meta name="theme-color" content="#c3c5c8">
 <link rel="icon" href="assets/icona.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/volante.webp" as="image" fetchpriority="high">
 <link rel="modulepreload" href="vendor/three/three.js">
+<link rel="modulepreload" href="js/stage.js">
+<link rel="modulepreload" href="js/source.js">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -34,6 +37,7 @@
 
 <main id="contenuto">
   <section class="hero" id="inizio" data-stage="hero">
+    <img class="poster" src="assets/volante.webp" width="1000" height="1000" alt="">
     <div class="copy">
       <h1>Modellazione&nbsp;3D e progettazione stampi</h1>
       <p>Vent’anni di esperienza, prima nella fresatura e poi nella progettazione di stampi per fonderia, termoplastici e termoformatura.</p>
@@ -43,7 +47,7 @@
   </section>
 
   <div class="story" id="percorso">
-    <section class="step" data-stage="scan">
+    <section class="step long" data-stage="scan">
       <div class="copy">
         <h2>Dal prototipo al modello matematico</h2>
         <p>Il reverse engineering parte da un oggetto che esiste già. La forma viene rilevata come nuvola di punti, ricostruita come reticolo e infine come superfici modificabili.</p>
@@ -166,7 +170,7 @@
     <p>Il volante 3D è un modello dimostrativo generato via codice, ispirato a un lavoro mostrato sul sito.</p>
   </div>
 </footer>
-<noscript><style>.hero{background:#c3c5c8 url(assets/volante.webp) 100% 50%/contain no-repeat}.step{min-height:0!important}.inspect{display:none!important}</style></noscript>
+<noscript><style>.step{min-height:0!important}.inspect{display:none!important}</style></noscript>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

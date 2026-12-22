@@ -35,7 +35,7 @@ Poi apri <http://localhost:8000>.
 | --- | --- |
 | `index.html`, `css/style.css` | Pagina e stile |
 | `js/sdf.js` | Forma del volante e dello stampo, come funzioni di distanza |
-| `js/mesher.js`, `js/worker.js` | Calcolo dei triangoli nel browser, in un thread separato |
+| `js/source.js`, `js/worker.js`, `js/mesher.js` | Calcolo dei triangoli nel browser, su tre thread separati |
 | `js/stage.js` | Scena 3D, materiali, tagli e animazioni |
 | `js/main.js` | Scorrimento, trascinamento e controlli |
 | `vendor/three/` | Three.js 0.186.0, ridotto alle classi usate (licenza MIT) |

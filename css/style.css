@@ -41,7 +41,8 @@ button, input { font: inherit; color: inherit; }
 .notice p { max-width: none; }
 .notice strong { font-weight: 600; color: #fff; }
 
-#scena { position: fixed; inset: var(--notice) 0 0; width: 100%; height: calc(100% - var(--notice)); z-index: 0; touch-action: pan-y; cursor: grab; opacity: 0; transition: opacity .7s; }
+#scena { position: fixed; inset: var(--notice) 0 0; width: 100%; height: calc(100% - var(--notice)); z-index: 0; touch-action: pan-y; cursor: grab; opacity: 0; transition: opacity .35s; }
+#scena, .surface { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #scena.ready { opacity: 1; }
 #scena.drag, .surface.drag { cursor: grabbing; }
 
@@ -59,8 +60,14 @@ main { position: relative; z-index: 1; pointer-events: none; }
 .copy, .processes, .where, .inspect > * { pointer-events: auto; }
 .copy h1, .copy h2, .copy p { user-select: text; }
 
-.hero { position: relative; min-height: calc(100svh - var(--notice)); padding: 110px var(--gutter) 60px; display: flex; align-items: center; }
-.hero .copy { width: min(43vw, 660px); }
+.hero { position: relative; overflow-x: clip; min-height: calc(100svh - var(--notice)); padding: 110px var(--gutter) 60px; display: flex; align-items: center; }
+.hero .copy { position: relative; width: min(43vw, 660px); }
+/* Immagine del volante nella stessa posizione del modello 3D, finché non è pronto */
+.poster {
+  --side: min(100svh - var(--notice), 74.15vw); position: absolute; width: var(--side); height: var(--side);
+  left: calc(73.5% - var(--side) / 2); top: calc(51.5% - var(--side) / 2); transition: opacity .35s .15s; pointer-events: none;
+}
+.live .poster { opacity: 0; }
 .hero .copy > p { margin-top: 24px; max-width: 44ch; font-size: clamp(17px, 1.35vw, 20px); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; }
 .button { background: var(--blue); color: #fff; font-weight: 600; text-decoration: none; padding: 14px 22px; border-radius: 6px; font-size: 17px; transition: background .2s; }
@@ -70,6 +77,7 @@ main { position: relative; z-index: 1; pointer-events: none; }
 .hint.off { opacity: 0; }
 
 .step { min-height: 240vh; padding: 45vh var(--gutter) 20vh; }
+.step.long { min-height: 400vh; }
 .step .copy { position: sticky; top: 50vh; transform: translateY(-50%); width: min(36vw, 520px); padding-block: 40px; }
 .step .copy > p { margin-top: 20px; max-width: 46ch; }
 .phase { list-style: none; display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 8px 22px; margin-top: 30px; font-weight: 600; font-size: 16px; color: #74777c; }
@@ -128,10 +136,16 @@ main { position: relative; z-index: 1; pointer-events: none; }
 .legend[hidden] { display: none; }
 .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 7px; vertical-align: -2px; }
 
+/* Con il dito: sul volante si ruota in ogni direzione, ai lati e sul testo si scorre la pagina */
+@media (pointer: coarse) {
+  .surface { inset: 0 12% 0 32%; touch-action: none; }
+  .head { pointer-events: auto !important; }
+}
+
 /* Ispezione a schermo intero */
 .full { overflow: hidden; }
 .full .inspect { position: fixed; inset: 0; z-index: 30; height: auto; min-height: 0; }
-.full .surface { touch-action: none; }
+.full .surface { inset: 0; touch-action: none; }
 .full .head p, .full .top { display: none; }
 .full main { z-index: 6; }
 .full main > :not(.inspect), .full footer { visibility: hidden; }
@@ -165,10 +179,11 @@ footer .wide { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px 48px; 
   .top { padding-block: 10px; }
   nav { font-size: 15px; gap: 16px; }
   nav a:nth-child(-n+2) { display: none; }
-  .hero { align-items: end; padding: 56vh var(--gutter) 34px; }
+  .hero { align-items: end; padding: 56svh var(--gutter) 34px; }
+  .poster { --side: min(97.7vw, (56svh - 94px) * 1.25); left: calc(50% - var(--side) / 2); top: calc(28svh + 3px - var(--side) / 2); }
   .hero .copy, .step .copy { width: 100%; }
   .hero .copy > p { margin-top: 14px; }
-  .hint { top: calc(56vh - 38px); bottom: auto; right: auto; left: 0; width: 100%; max-width: none; text-align: center; font-size: 14px; }
+  .hint { top: calc(56svh - 38px); bottom: auto; right: auto; left: 0; width: 100%; max-width: none; text-align: center; font-size: 14px; }
   .step { padding-top: 60svh; padding-bottom: 0; }
   .step .copy { top: auto; bottom: 0; transform: none; position: sticky; top: 60svh; padding-block: 0 24px; }
   .step .copy > p { margin-top: 12px; font-size: 16px; line-height: 1.45; }
@@ -180,6 +195,7 @@ footer .wide { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px 48px; 
   .gallery li:nth-child(n) { grid-column: 1 / -1; }
   .inspect { height: auto; min-height: calc(100svh - var(--notice)); padding-bottom: 14px; padding-inline: 12px; }
   .inspect .head { padding-inline: 6px; }
+  .surface { inset: 0 6%; }
   .tools { gap: 8px 14px; padding: 10px; margin-top: 46svh; }
   .legend:not([hidden]) + .tools { margin-top: 0; }
   .legend { margin-top: 40svh; font-size: 14px; }
@@ -197,7 +213,6 @@ footer .wide { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px 48px; 
   .slide { transform: translateX(0); }
   .sheet { d: path("M30 186C100 186 80 186 109 88S251 88 251 88"); }
 }
-.no3d .hero { background: url(../assets/volante.webp) 100% 50% / contain no-repeat; }
 .no3d .step { min-height: 0; padding-block: 60px; }
 .no3d .step .copy { position: static; transform: none; }
 ::selection { background: var(--blue); color: #fff; }
