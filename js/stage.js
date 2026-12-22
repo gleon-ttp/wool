@@ -131,10 +131,11 @@ export class Stage {
 
     this.turn = new THREE.Group();   // rotazione complessiva
     this.scene.add(this.turn);
-    this.user = new THREE.Quaternion();
-    this.spin = new THREE.Vector2();
-    this.base = new THREE.Quaternion();
-    this.q = new THREE.Quaternion();
+    // Orientamento in tre angoli: x inclina, y gira attorno, z sterza. Così il pezzo non resta mai storto.
+    this.user = V(0, 0, 0);
+    this.spin = V(0, 0, 0);
+    this.base = V(0, 0, 0);
+    this.ray = new THREE.Raycaster();
     this.view = { stage: 'hero', t: 0, mode: 'shaded', section: 0, explode: 0, zoom: 1, shift: [0, 0], fit: 1 };
     this.now = { dist: 14, ox: 0, oy: 0, explode: 0, mould: 0, open: 1, wall: 1, solid: 1 };
     this.planes = {}; // un piano di taglio per livello
@@ -286,17 +287,65 @@ export class Stage {
     this.camera.updateProjectionMatrix();
   }
 
-  // La rotazione segue il dito in proporzione al volante sullo schermo: stessa resa su telefono e tablet.
-  drag(dx, dy, ms) {
-    this.touched = true; this.goal = null;
-    const radius = (1.9 * this.size.y) / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.now.dist);
-    const k = 1.9 / Math.max(radius, 60);
-    this.rotate(dx * k, dy * k);
-    const mix = Math.min(1, ms / 40), v = 1000 / Math.max(ms, 4);
-    this.spin.x += (dx * k * v - this.spin.x) * mix;
-    this.spin.y += (dy * k * v - this.spin.y) * mix;
+  // Punto toccato, letto sul piano del volante: distanza dal centro (1 = corona) e angolo.
+  // Se il volante è quasi di taglio si usa il cerchio visto sullo schermo.
+  polar(x, y) {
+    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.base.x + this.user.x, this.base.y + this.user.y, 0));
+    const axis = V(0, 0, 1).applyQuaternion(turn), side = Math.sign(axis.z) || 1;
+    this.ray.setFromCamera({ x: (x / this.size.x) * 2 - 1, y: 1 - (y / this.size.y) * 2 }, this.camera);
+    const { origin: o, direction: d } = this.ray.ray, slope = d.dot(axis);
+    if (Math.abs(slope) > 0.35) {
+      const p = d.clone().multiplyScalar(-o.dot(axis) / slope).add(o).applyQuaternion(turn.invert());
+      return { rho: Math.hypot(p.x, p.y) / 1.72, angle: Math.atan2(p.y, p.x), dir: 1 };
+    }
+    const p = d.clone().multiplyScalar(-o.z / d.z).add(o);
+    return { rho: Math.hypot(p.x, p.y) / 1.72, angle: Math.atan2(p.y, p.x) * side, dir: side };
   }
-  rotate(ax, ay) { this.user.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(ay, ax, 0))).normalize(); }
+
+  grab(x, y) {
+    this.spin.set(0, 0, 0); this.goal = null;
+    this.hold = { x, y, mark: [x, y], heading: null, bend: 0, swept: 0, path: 0, steer: false, from: this.user.clone(), last: this.polar(x, y), start: this.polar(x, y) };
+  }
+
+  // Strisciando si gira attorno al pezzo; con un gesto circolare, o lungo la corona, si sterza.
+  drag(x, y, ms) {
+    const g = this.hold;
+    if (!g) return;
+    this.touched = true;
+    const dx = x - g.x, dy = y - g.y, now = this.polar(x, y);
+    const turned = Math.atan2(Math.sin(now.angle - g.last.angle), Math.cos(now.angle - g.last.angle));
+    g.x = x; g.y = y; g.last = now; g.path += Math.hypot(dx, dy);
+    if (Math.min(now.rho, g.start.rho) > 0.12) g.swept += turned;
+    const mx = x - g.mark[0], my = y - g.mark[1];
+    if (Math.hypot(mx, my) > 9) {
+      const h = Math.atan2(my, mx);
+      if (g.heading !== null) g.bend += Math.atan2(Math.sin(h - g.heading), Math.cos(h - g.heading));
+      g.heading = h; g.mark = [x, y];
+    }
+    const radius = (1.9 * this.size.y) / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.now.dist);
+    if (!g.steer) {
+      const arc = Math.abs(g.swept) * radius * g.start.rho;
+      const alongRim = g.path > 14 && g.path < 60 && g.start.rho > 0.78 && g.start.rho < 1.2 && arc > g.path * 0.8;
+      const circling = Math.abs(g.bend) > 0.75 && Math.abs(g.swept) > 0.5;
+      if (alongRim || circling) {
+        // Era una sterzata fin dall'inizio: si annulla l'inclinazione presa nel frattempo
+        g.steer = true;
+        this.goal = V(g.from.x, g.from.y, NaN);
+        this.user.z += g.swept;
+        this.spin.set(0, 0, 0);
+        return;
+      }
+    }
+    const k = 1.9 / Math.max(radius, 60), mix = Math.min(1, ms / 40), v = 1000 / Math.max(ms, 4);
+    const move = g.steer ? V(0, 0, turned) : V(dy * k, dx * k, 0);
+    this.rotate(move);
+    this.spin.lerp(move.multiplyScalar(v), mix);
+  }
+
+  rotate(d) {
+    this.user.add(d);
+    this.user.x = Math.min(Math.max(this.user.x, -1.45 - this.base.x), 1.45 - this.base.x);
+  }
 
   // Durante il movimento, se il dispositivo fatica, cala la risoluzione; da fermo torna piena.
   adapt(ms, moving) {
@@ -310,9 +359,16 @@ export class Stage {
   }
 
   look(name) {
-    const e = { fronte: [0, 0], retro: [0, Math.PI], lato: [0, -Math.PI / 2], tre: [-0.3, -0.62] }[name];
-    this.goal = new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0], e[1], 0)).multiply(this.base.clone().invert());
-    this.spin.set(0, 0); this.touched = true;
+    const [x, y] = { fronte: [0, 0], retro: [0, Math.PI], lato: [0, -Math.PI / 2], tre: [-0.3, -0.62] }[name];
+    this.goal = V(x, y, 0).sub(this.base);
+    this.spin.set(0, 0, 0); this.touched = true;
+    this.unwind();
+  }
+
+  // Toglie i giri completi, così il ritorno prende la via più breve
+  unwind() {
+    const to = this.goal || V(0, 0, 0), full = Math.PI * 2;
+    for (const a of ['y', 'z']) this.user[a] -= Math.round((this.user[a] - to[a]) / full) * full;
   }
 
   // Sposta il piano di taglio dalle coordinate del pezzo a quelle della scena.
@@ -329,21 +385,26 @@ export class Stage {
       mould: [-0.42, -0.85 + t * 0.25, 0.04], inspect: [-0.3, -0.62, 0],
     }[stage];
     const sway = still || this.touched ? 0 : Math.sin(this.time * 0.5) * 0.09;
-    this.q.setFromEuler(new THREE.Euler(pose[0], pose[1] + sway, pose[2]));
-    this.base.slerp(this.q, 1 - Math.exp(-(k > 5 ? k : 4) * dt));
+    this.base.lerp(V(pose[0], pose[1] + sway, pose[2]), 1 - Math.exp(-(k > 5 ? k : 4) * dt));
 
+    if (this.goal) {
+      // Durante una sterzata l'obiettivo riguarda solo l'inclinazione (z non definito)
+      let gap = 0;
+      for (const a of ['x', 'y', 'z']) if (!Number.isNaN(this.goal[a])) {
+        this.user[a] = damp(this.user[a], this.goal[a], k * 1.6, dt);
+        gap = Math.max(gap, Math.abs(this.user[a] - this.goal[a]));
+      }
+      if (gap < 0.002) this.goal = null;
+    }
     if (!dragging) {
-      if (this.goal) {
-        this.user.slerp(this.goal, 1 - Math.exp(-k * 1.4 * dt));
-        if (this.user.angleTo(this.goal) < 0.002) this.goal = null;
-      } else if (this.spin.lengthSq() > 0.0004 && !still) {
-        this.rotate(this.spin.x * dt, this.spin.y * dt);
+      if (this.spin.lengthSq() > 0.0004 && !still) {
+        this.rotate(this.spin.clone().multiplyScalar(dt));
         this.spin.multiplyScalar(Math.exp(-3.4 * dt));
       }
-      if (stage !== 'inspect' && stage !== 'hero') this.user.slerp(new THREE.Quaternion(), 1 - Math.exp(-2.5 * dt));
-    } else this.goal = null;
+      if (stage !== 'inspect' && stage !== 'hero') { this.unwind(); this.user.multiplyScalar(Math.exp(-2.5 * dt)); }
+    }
 
-    this.turn.quaternion.copy(this.user).multiply(this.base);
+    this.turn.rotation.set(this.base.x + this.user.x, this.base.y + this.user.y, this.base.z + this.user.z);
     this.turn.updateMatrixWorld(true);
 
     // Inquadratura

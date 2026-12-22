@@ -12,6 +12,8 @@ try { source = startMeshing(small); } catch (e) { broken = e; }
 const trio = $('.trio');
 new IntersectionObserver(([e]) => trio.classList.toggle('live', e.isIntersecting)).observe(trio);
 
+carousel();
+
 start().catch((err) => {
   // Senza WebGL la pagina resta leggibile, con un'immagine al posto del modello.
   console.warn('Modello 3D non disponibile:', err);
@@ -32,15 +34,17 @@ async function start() {
   const anchors = [['pad', 0, -0.62, 0.05], ['rim', 0.15, 1.75, 0], ['plate', 0.35, -0.62, -0.1]];
 
   // --- trascinamento
-  let last = null, lastMove = 0, bar = 0, gap = [0, 1];
+  let press = null, lastTap = 0, lastMove = 0, bar = 0, gap = [0, 1];
   const pointers = new Map();
   let pinch = 0;
   for (const el of [canvas, grip]) {
+    const at = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     el.addEventListener('pointerdown', (e) => {
       pointers.set(e.pointerId, [e.clientX, e.clientY]);
       el.setPointerCapture(e.pointerId);
-      last = [e.clientX, e.clientY]; lastMove = e.timeStamp; pinch = 0;
-      stage.spin.set(0, 0); el.classList.add('drag');
+      pinch = 0; lastMove = e.timeStamp;
+      if (pointers.size === 1) { stage.grab(...at(e)); press = { t: e.timeStamp, x: e.clientX, y: e.clientY }; } else { stage.hold = null; press = null; }
+      el.classList.add('drag');
     });
     el.addEventListener('pointermove', (e) => {
       if (!pointers.has(e.pointerId)) return;
@@ -48,18 +52,25 @@ async function start() {
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
         if (pinch) zoom(d / pinch);
-        pinch = d; last = null;
+        pinch = d;
         return;
       }
-      if (last) stage.drag(e.clientX - last[0], e.clientY - last[1], e.timeStamp - lastMove);
-      last = [e.clientX, e.clientY]; lastMove = e.timeStamp;
+      if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) press = null;
+      stage.drag(...at(e), e.timeStamp - lastMove);
+      lastMove = e.timeStamp;
       hint.classList.add('off');
     });
     const end = (e) => {
-      pointers.delete(e.pointerId);
-      if (!pointers.size) el.classList.remove('drag');
-      if (e.timeStamp - lastMove > 80 || pinch) stage.spin.set(0, 0);
-      last = null;
+      if (!pointers.delete(e.pointerId)) return;
+      if (pointers.size) return;
+      el.classList.remove('drag');
+      stage.hold = null;
+      if (e.timeStamp - lastMove > 80 || pinch) stage.spin.set(0, 0, 0);
+      // Doppio tocco sul volante: torna dritto
+      if (el === grip && press && e.type === 'pointerup' && e.timeStamp - press.t < 350) {
+        if (e.timeStamp - lastTap < 450) { straighten(); lastTap = 0; } else lastTap = e.timeStamp;
+      }
+      press = null;
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
@@ -67,6 +78,8 @@ async function start() {
 
   // --- controlli dell'ispezione
   const zoom = (k) => { view.zoom = clamp(view.zoom * k, 0.6, 4); };
+  const straighten = () => { stage.look('fronte'); view.zoom = 1; };
+  $('#dritto').onclick = straighten;
   $('#piu').onclick = () => zoom(1.25);
   $('#meno').onclick = () => zoom(0.8);
   // La rotella scorre la pagina; fa zoom solo con Ctrl/pinch o a schermo intero.
@@ -75,10 +88,11 @@ async function start() {
     e.preventDefault(); zoom(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
   }, { passive: false });
   grip.addEventListener('keydown', (e) => {
-    const turn = { ArrowLeft: [-0.18, 0], ArrowRight: [0.18, 0], ArrowUp: [0, -0.18], ArrowDown: [0, 0.18] }[e.key];
-    if (turn) { stage.goal = null; stage.spin.set(0, 0); stage.touched = true; stage.rotate(...turn); }
+    const turn = { ArrowLeft: [0, -0.18, 0], ArrowRight: [0, 0.18, 0], ArrowUp: [-0.18, 0, 0], ArrowDown: [0.18, 0, 0] }[e.key];
+    if (turn) { stage.goal = null; stage.spin.set(0, 0, 0); stage.touched = true; stage.rotate({ x: turn[0], y: turn[1], z: turn[2] }); }
     else if (e.key === '+' || e.key === '=') zoom(1.15);
     else if (e.key === '-') zoom(0.87);
+    else if (e.key === '0') straighten();
     else return;
     e.preventDefault();
   });
@@ -98,6 +112,14 @@ async function start() {
   const sliders = () => { view.section = $('#sezione').value / 100; view.explode = $('#esploso').value / 100; };
   $('#sezione').oninput = $('#esploso').oninput = sliders;
   setMode(); sliders(); // il browser può aver conservato i valori
+
+  // Risalendo la pagina l'ispezione torna com'era all'inizio
+  function resetInspection() {
+    $('input[name=modo][value=shaded]').checked = true;
+    $('#sezione').value = $('#esploso').value = 0;
+    setMode(); sliders();
+    view.zoom = 1; stage.goal = null; stage.spin.set(0, 0, 0); stage.unwind();
+  }
 
   const full = $('#schermo');
   const setFull = (on) => {
@@ -122,7 +144,9 @@ async function start() {
       if (s === current) view.t = clamp((h * 0.55 - r.top) / (r.height - h * 0.45), 0, 1);
     }
     if (!current) return false;
-    const name = view.stage = current.dataset.stage;
+    const name = current.dataset.stage;
+    if (view.stage === 'inspect' && name !== 'inspect') resetInspection();
+    view.stage = name;
     view.shift = narrow ? [0, name === 'inspect' ? (gap[0] + gap[1]) / 2 / (h - 56) - 0.5 : name === 'hero' ? (0.28 * h + 3) / (h - 56) - 0.5 : -0.18]
       : name === 'inspect' ? [0.08, 0.01 - bar / 2] : [0.235, 0.015];
     view.fit = narrow ? (name === 'inspect' ? Math.min(0.98, (gap[1] - gap[0] - 12) / (innerWidth * 0.8)) : name === 'hero' ? Math.min(0.84, (0.56 * h - 94) / (innerWidth * 0.93)) : 0.9) : name === 'hero' ? 0.86 : name === 'inspect' ? Math.min(0.8, 0.9 - bar) : 0.84;
@@ -160,4 +184,42 @@ async function start() {
     if (!canvas.classList.contains('ready')) { canvas.classList.add('ready'); document.body.classList.add('live'); }
     overlay();
   });
+}
+
+// Carosello dei lavori: scorrimento nativo, con le foto laterali che ruotano e si allontanano
+function carousel() {
+  const track = $('#foto'), slides = [...track.children], count = $('#conta');
+  const prev = $('#prima'), next = $('#dopo');
+  let index = 0, queued = false;
+  const middle = (li) => li.offsetLeft + li.offsetWidth / 2;
+  const go = (i) => {
+    const li = slides[clamp(i, 0, slides.length - 1)];
+    track.scrollTo({ left: middle(li) - track.clientWidth / 2, behavior: reduced ? 'auto' : 'smooth' });
+  };
+  const update = () => {
+    queued = false;
+    const x = track.scrollLeft + track.clientWidth / 2;
+    let best = Infinity;
+    const offsets = slides.map((li) => (middle(li) - x) / li.offsetWidth);
+    offsets.forEach((d, i) => { if (Math.abs(d) < best) { best = Math.abs(d); index = i; } });
+    offsets.forEach((d, i) => {
+      const near = clamp(d, -1, 1), away = Math.abs(near), style = slides[i].firstElementChild.style;
+      if (!reduced) style.transform = `perspective(1100px) translateX(${near * -7}%) rotateY(${near * -32}deg) scale(${1 - away * 0.14})`;
+      style.opacity = 1 - away * 0.5;
+      slides[i].toggleAttribute('data-on', i === index);
+    });
+    count.textContent = `${index + 1} di ${slides.length}`;
+    prev.disabled = index === 0; next.disabled = index === slides.length - 1;
+  };
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
+  track.addEventListener('scroll', queue, { passive: true });
+  addEventListener('resize', queue);
+  prev.onclick = () => go(index - 1);
+  next.onclick = () => go(index + 1);
+  slides.forEach((li, i) => li.addEventListener('click', () => { if (i !== index) go(i); }));
+  track.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (step) { e.preventDefault(); go(index + step); }
+  });
+  update();
 }

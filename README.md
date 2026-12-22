@@ -43,7 +43,7 @@ Poi apri <http://localhost:8000>.
 
 Il volante non è un file CAD: è un modello dimostrativo ispirato a un lavoro di Wooltech. Le cavità dello stampo si ottengono sottraendo il volante ai due blocchi. Non è un progetto di stampo reale.
 
-Comandi: trascina per ruotare. Con il visualizzatore selezionato, le frecce ruotano e `+`/`-` cambiano lo zoom. A schermo intero funzionano anche rotella e pizzico; `Esc` chiude.
+Comandi: trascina per ruotare, disegna un cerchio attorno al centro per sterzare, tocca due volte per raddrizzare. Con il visualizzatore selezionato, le frecce ruotano, `+`/`-` cambiano lo zoom e `0` raddrizza. A schermo intero funzionano anche rotella e pizzico; `Esc` chiude.
 
 ## Indicizzazione
 
