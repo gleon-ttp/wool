@@ -63,7 +63,7 @@ export function rim(x, y, z) {
 
 export function plate(x, y, z, drilled = true) {
   const zc = plateZ(x, y);
-  let d = roundedSlab(plateOutline(x, y), abs(z - zc) - 0.085, 0.045);
+  let d = roundedSlab(plateOutline(x, y), abs(z - zc) - 0.085, 0.06);
   const r = hypot(x, y - 0.05);
   const boss = roundedSlab(r - 0.4, abs(z + 0.4) - 0.22, 0.02);
   d = smin(d, boss, 0.12);

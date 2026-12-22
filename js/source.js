@@ -2,9 +2,10 @@
 // Tre thread in parallelo; i risultati pronti prima della scena restano in coda.
 export function startMeshing(small) {
   const batches = [
-    [{ name: 'rim', part: 'rim', h: small ? 0.034 : 0.026 }],
-    [{ name: 'plate', part: 'plate', h: small ? 0.032 : 0.024 }, { name: 'pad', part: 'pad', h: small ? 0.024 : 0.018 }],
+    [{ name: 'rim', part: 'rim', h: 0.022 }],
+    [{ name: 'plate', part: 'plate', h: 0.0155 }],
     [
+      { name: 'pad', part: 'pad', h: 0.015 },
       { name: 'rimWire', part: 'rim', h: 0.075 },
       { name: 'plateWire', part: 'plate', h: 0.07 },
       { name: 'padWire', part: 'pad', h: 0.08 },

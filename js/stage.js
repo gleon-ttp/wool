@@ -90,19 +90,28 @@ function geometry(m) {
   return g;
 }
 
-// Punti che esplodono e si ricompongono. burst va da 0 a 1: scoppio rapido, giro completo, rientro lento.
-function burstPoints(material, uniforms) {
+// Nuvola di punti sparsa che si ricompone: join va da 0 (dispersa) a 1 (forma del volante).
+function scatteredPoints(material, uniforms) {
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec4 fly; uniform float burst; uniform float clock;`)
+      attribute vec4 fly; uniform float join; uniform float clock;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-      float own = clamp((burst - fly.w * 0.22) / 0.78, 0.0, 1.0);
-      float away = own < 0.36 ? 1.0 - pow(1.0 - own / 0.36, 3.0) : 1.0 - smoothstep(0.36, 1.0, own);
-      float turnBy = smoothstep(0.0, 1.0, own) * 6.2831853;
+      float away = 1.0 - smoothstep(0.0, 1.0, clamp((join - fly.w * 0.25) / 0.75, 0.0, 1.0));
+      float turnBy = away * -3.4;
       transformed += fly.xyz * away;
-      transformed += away * 0.07 * sin(clock * vec3(0.9, 1.1, 0.8) + fly.wzy * 9.0);
+      transformed += away * 0.09 * sin(clock * vec3(0.9, 1.1, 0.8) + fly.wzy * 9.0);
       transformed.xy = mat2(cos(turnBy), sin(turnBy), -sin(turnBy), cos(turnBy)) * transformed.xy;`);
+  };
+  return material;
+}
+
+// Scritta con bordo netto a qualsiasi ingrandimento
+function crispText(material) {
+  material.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `
+      float ink = texture2D(map, vMapUv).a, soft = max(fwidth(ink) * 0.75, 0.004);
+      diffuseColor.a *= smoothstep(0.5 - soft, 0.5 + soft, ink);`);
   };
   return material;
 }
@@ -127,20 +136,20 @@ export class Stage {
     this.base = new THREE.Quaternion();
     this.q = new THREE.Quaternion();
     this.view = { stage: 'hero', t: 0, mode: 'shaded', section: 0, explode: 0, zoom: 1, shift: [0, 0], fit: 1 };
-    this.now = { dist: 14, ox: 0, oy: 0, explode: 0, mould: 0, open: 1, wall: 1 };
+    this.now = { dist: 14, ox: 0, oy: 0, explode: 0, mould: 0, open: 1, wall: 1, solid: 1 };
     this.planes = {}; // un piano di taglio per livello
     for (const n of ['solid', 'points', 'wire']) this.planes[n] = new THREE.Plane(V(0, 1, 0), 99);
     this.parts = {};
     this.touched = false; this.time = 0; this.fresh = true;
     this.rest = 0; this.pace = 16; this.count = 0; this.quality = 1;
-    this.fly = { burst: { value: 0 }, clock: { value: 0 } };
+    this.fly = { join: { value: 1 }, clock: { value: 0 } };
     this.size = V(1, 1, 0);
     this.build();
   }
 
   build() {
     const a = [this.planes.solid], b = [this.planes.points], c = [this.planes.wire];
-    const std = (o) => new THREE.MeshStandardMaterial({ clippingPlanes: a, ...o });
+    const std = (o) => new THREE.MeshStandardMaterial({ clippingPlanes: a, alphaHash: true, ...o });
     this.mats = {
       rim: grain(std({ color: 0x2b2c30, roughness: 0.4 }), 150, 0.22),
       plate: std({ color: 0x3b3c40, roughness: 0.38, metalness: 0.45 }),
@@ -149,14 +158,14 @@ export class Stage {
       zebra: zebra(), draft: draft(),
       wire: new THREE.LineBasicMaterial({ color: SCAN, transparent: true, opacity: 0.75, toneMapped: false }),
       hidden: new THREE.MeshBasicMaterial({ color: 0xd3d4d5, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2, toneMapped: false }),
-      points: burstPoints(new THREE.PointsMaterial({ color: SCAN, size: this.small ? 0.024 : 0.018, clippingPlanes: b, toneMapped: false }), this.fly),
+      points: scatteredPoints(new THREE.PointsMaterial({ color: SCAN, size: this.small ? 0.024 : 0.018, transparent: true, clippingPlanes: b, toneMapped: false }), this.fly),
       wireCap: new THREE.MeshBasicMaterial({ color: 0x8f8bf5, side: THREE.BackSide, clippingPlanes: c, toneMapped: false }),
       ghost: new THREE.MeshStandardMaterial({ color: 0xa9abaf, roughness: 1, envMapIntensity: 0.5 }),
       mouldBack: new THREE.MeshStandardMaterial({ color: 0x9fb3a6, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
       mouldFront: new THREE.MeshStandardMaterial({ color: 0xa9c4b3, roughness: 0.4, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }),
       edge: new THREE.LineBasicMaterial({ color: 0x23302a, transparent: true, opacity: 0.7 }),
       thread: std({ color: 0xc4c7cd, roughness: 0.8 }),
-      name: new THREE.MeshBasicMaterial({ color: 0x9aa7ff, transparent: true, clippingPlanes: a, toneMapped: false }),
+      name: crispText(new THREE.MeshBasicMaterial({ color: 0xb4beff, transparent: true, clippingPlanes: a, toneMapped: false })),
     };
     this.mats.zebra.clippingPlanes = this.mats.draft.clippingPlanes = a;
     this.mats.wire.clippingPlanes = this.mats.hidden.clippingPlanes = c;
@@ -192,12 +201,12 @@ export class Stage {
   async wordmark() {
     await document.fonts.load('700 100px Archivo').catch(() => {});
     const c = document.createElement('canvas');
-    c.width = 1024; c.height = 160;
+    c.width = 2048; c.height = 320;
     const g = c.getContext('2d');
-    g.fillStyle = '#fff'; g.font = '700 128px Archivo, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('WOOLTECH', 512, 84, 1000);
+    g.fillStyle = '#fff'; g.font = '700 256px Archivo, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('WOOLTECH', 1024, 168, 2000);
     const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     this.mats.name.map = tex;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.122), this.mats.name);
     m.position.set(0, 0.17, 0.053);
@@ -247,8 +256,9 @@ export class Stage {
       mesh.userData.part = m.name;
       add(this.groups[m.name], mesh, 'solid');
       add(this.groups[m.name], new THREE.Mesh(g, this.mats.cap), 'caps');
+      const share = m.name === 'rim' ? 0.4 : 0.2; // la corona ha una mesh più rada
       const cloud = new THREE.BufferGeometry(), src = m.position, keep = [];
-      for (let i = 0; i < src.length; i += 3) if (Math.random() < 0.42) keep.push(...[0, 1, 2].map((k) => src[i + k] + (Math.random() - 0.5) * 0.016));
+      for (let i = 0; i < src.length; i += 3) if (Math.random() < share) keep.push(...[0, 1, 2].map((k) => src[i + k] + (Math.random() - 0.5) * 0.016));
       cloud.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
       const fly = new Float32Array((keep.length / 3) * 4);
       for (let i = 0, j = 0; i < keep.length; i += 3, j += 4) {
@@ -268,7 +278,8 @@ export class Stage {
 
   resize(w, h) {
     this.size.set(w, h, 0);
-    this.ratio = Math.min(devicePixelRatio, 2);
+    this.ratio = Math.min(devicePixelRatio, 2); // in movimento
+    this.sharp = Math.min(devicePixelRatio, 3); // da fermo, nell'ispezione
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -292,9 +303,9 @@ export class Stage {
     this.rest = moving ? 0 : this.rest + ms;
     if (moving && ms < 200) {
       this.pace += (ms - this.pace) * 0.12;
-      if (++this.count > 14 && this.pace > 21 && this.quality > 0.5) { this.quality -= 0.15; this.count = 0; this.pace = 16; }
+      if (++this.count > 14 && this.pace > 21 && this.quality > 0.8) { this.quality -= 0.125; this.count = 0; this.pace = 16; }
     }
-    const want = this.rest > 300 ? this.ratio : Math.max(this.ratio * this.quality, Math.min(this.ratio, 0.9));
+    const want = this.rest > 180 ? this.sharp : Math.max(this.ratio * this.quality, 1);
     if (Math.abs(want - this.renderer.getPixelRatio()) > 0.01) this.renderer.setPixelRatio(want);
   }
 
@@ -363,6 +374,7 @@ export class Stage {
       p.position.z = dir * (n.open + (1 - n.mould) * 4);
     }
 
+    n.solid = damp(n.solid, stage === 'scan' && t < 0.54 ? 0 : 1, stage === 'scan' && t > 0.6 ? 1e4 : k * 1.2, dt);
     this.paint(stage, t, v);
 
     // Parete con riflesso: presente all'apertura e nell'ispezione
@@ -383,10 +395,11 @@ export class Stage {
     const L = this.layers;
     const show = (l, on) => { for (const o of l) o.visible = on; };
     let A = 'solid', B = null, y = 0;
-    this.fly.burst.value = stage === 'scan' && !this.reduced ? Math.min(Math.max((t - 0.16) / 0.38, 0), 1) : 0;
+    const early = stage === 'scan' && t < 0.54;
+    this.fly.join.value = this.reduced || (!early && stage !== 'hero') ? 1 : stage === 'hero' ? 0 : Math.min(Math.max((t - 0.1) / 0.38, 0), 1);
     this.fly.clock.value = this.time;
     if (stage === 'scan') {
-      const steps = [[0.02, 0.14, 'solid', 'points'], [0.57, 0.71, 'points', 'wire'], [0.78, 0.93, 'wire', 'solid']];
+      const steps = [[0.54, 0.69, 'points', 'wire'], [0.77, 0.93, 'wire', 'solid']];
       for (const [s, e, from, to] of steps) {
         if (t < s) { A = from; B = null; break; }
         if (t < e) { A = from; B = to; y = 2.05 - 4.1 * ((t - s) / (e - s)); break; }
@@ -395,6 +408,12 @@ export class Stage {
     } else if (stage === 'inspect' && v.mode === 'wire') A = 'wire';
 
     const active = new Set([A, B]);
+    // Tra apertura e scansione il volante svanisce mentre compaiono i punti già sparsi
+    const fade = this.now.solid;
+    if (early && fade > 0.01) active.add('solid');
+    if (stage === 'hero' && fade < 0.99) active.add('points');
+    for (const n of ['rim', 'plate', 'pad', 'thread', 'name']) this.mats[n].opacity = fade > 0.99 ? 1 : fade;
+    this.mats.points.opacity = early || stage === 'hero' ? 1 - fade : 1;
     show(L.solid, active.has('solid')); show(L.points, active.has('points')); show(L.wire, active.has('wire'));
     for (const name in this.planes) {
       const plane = this.planes[name], side = name === A ? -1 : 1; // sotto il taglio il livello che esce, sopra quello che entra

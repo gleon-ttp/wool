@@ -67,7 +67,7 @@ export function mesh({ f, box, smooth }, h) {
     px = lo(px, ox, i); py = lo(py, oy, j); pz = lo(pz, oz, k);
     cellOf[base] = pos.length / 3;
     pos.push(px, py, pz);
-    gradient(f, px, py, pz, h * (smooth ? 0.6 : 0.25), n);
+    gradient(f, px, py, pz, smooth ? 0.014 : h * 0.25, n);
     nor.push(n[0], n[1], n[2]);
   }
 

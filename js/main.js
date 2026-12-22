@@ -66,7 +66,7 @@ async function start() {
   }
 
   // --- controlli dell'ispezione
-  const zoom = (k) => { view.zoom = clamp(view.zoom * k, 0.6, 3.2); };
+  const zoom = (k) => { view.zoom = clamp(view.zoom * k, 0.6, 4); };
   $('#piu').onclick = () => zoom(1.25);
   $('#meno').onclick = () => zoom(0.8);
   // La rotella scorre la pagina; fa zoom solo con Ctrl/pinch o a schermo intero.
@@ -132,7 +132,7 @@ async function start() {
 
   function overlay() {
     const { stage: name, t } = view;
-    const f = t < 0.08 ? 0 : t < 0.64 ? 1 : t < 0.85 ? 2 : 3;
+    const f = t < 0.62 ? 0 : t < 0.85 ? 1 : 2;
     phases.forEach((li, i) => li.classList.toggle('on', i === f));
     const on = name === 'explode' && stage.now.explode > 0.6;
     tags.classList.toggle('on', on);

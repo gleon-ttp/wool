@@ -77,10 +77,10 @@ main { position: relative; z-index: 1; pointer-events: none; }
 .hint.off { opacity: 0; }
 
 .step { min-height: 240vh; padding: 45vh var(--gutter) 20vh; }
-.step.long { min-height: 400vh; }
+.step.long { min-height: 360vh; }
 .step .copy { position: sticky; top: 50vh; transform: translateY(-50%); width: min(36vw, 520px); padding-block: 40px; }
 .step .copy > p { margin-top: 20px; max-width: 46ch; }
-.phase { list-style: none; display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 8px 22px; margin-top: 30px; font-weight: 600; font-size: 16px; color: #74777c; }
+.phase { list-style: none; display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 8px 22px; margin-top: 30px; font-weight: 600; font-size: 16px; color: #74777c; }
 .phase li { padding-top: 10px; position: relative; transition: color .3s; }
 .phase li::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: currentColor; transform: scaleX(.18); transform-origin: left; transition: transform .4s cubic-bezier(.2, .8, .2, 1); }
 .phase .on { color: var(--blue); }
