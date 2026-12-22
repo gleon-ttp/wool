@@ -118,7 +118,7 @@ async function start() {
     $('input[name=modo][value=shaded]').checked = true;
     $('#sezione').value = $('#esploso').value = 0;
     setMode(); sliders();
-    view.zoom = 1; stage.goal = null; stage.spin.set(0, 0, 0); stage.unwind();
+    view.zoom = 1; stage.goal = { x: 0, y: 0, z: 0 }; stage.spin.set(0, 0, 0); stage.unwind();
   }
 
   const full = $('#schermo');
