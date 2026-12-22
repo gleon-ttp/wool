@@ -83,24 +83,23 @@ export function pad(x, y, z) {
 // Per la cavità il pezzo è pieno: fughe chiuse e niente fori, che si lavorano dopo.
 const solid = (x, y, z) => min(smin(rim(x, y, z), plate(x, y, z, false), 0.1), pad(x, y, z)) - 0.012;
 
-function block(x, y) {
-  const ax = abs(x) - 2.3, ay = abs(y) - 2.3;
-  return max(ax, ay, (ax + ay) * Math.SQRT1_2 + 0.12);
-}
-const pillar = (x, y, r) => hypot(abs(x) - 2.0, abs(y) - 2.0) - r;
+const block = (x, y) => max(abs(x), abs(y)) - 2.3;
+const post = (x, y) => hypot(abs(x) - 2.0, abs(y) - 2.0);
 
+// Piastre con la cavità; il resto del portastampo è in mould.js
 export function mouldBack(x, y, z) {
   let d = max(block(x, y), z, -0.95 - z);
   if (d < 0.3) {
-    d = max(d, -solid(x, y, z));
-    for (const c of [-1.5, -0.75, 0.75, 1.5]) d = max(d, 0.055 - hypot(y - c, z + 0.78)); // raffreddamento
+    let s = solid(x, y, z);
+    if (z > -0.12) s = min(s, solid(x, y, z - 0.06)); // sopra il pezzo non resta acciaio: il lato mobile è senza sottosquadri
+    d = max(d, -s);
   }
-  return min(d, max(pillar(x, y, 0.1), z - 0.42, -0.2 - z)); // colonne di guida
+  return d;
 }
 
 export function mouldFront(x, y, z) {
-  let d = max(block(x, y), -z, z - 0.55);
-  if (d < 0.3) d = max(d, -solid(x, y, z), 0.115 - hypot(abs(x) - 2.0, abs(y) - 2.0), -max(hypot(x, y - 0.05) - 0.07, 0.02 - z));
+  let d = max(block(x, y), -z, z - 0.72);
+  if (d < 0.3) d = max(d, -solid(x, y, z), 0.15 - post(x, y), -max(hypot(x, y - 0.05) - 0.06, 0.02 - z));
   return d;
 }
 
@@ -108,6 +107,6 @@ export const PARTS = {
   rim: { f: rim, smooth: true, box: [-2, -2, -0.32, 2, 2, 0.32] },
   plate: { f: plate, smooth: true, box: [-1.45, -1.45, -0.7, 1.45, 0.75, 0.1] },
   pad: { f: pad, smooth: true, box: [-0.75, -0.7, -0.12, 0.75, 0.6, 0.12] },
-  mouldBack: { f: mouldBack, box: [-2.4, -2.4, -1.05, 2.4, 2.4, 0.5] },
-  mouldFront: { f: mouldFront, box: [-2.4, -2.4, -0.1, 2.4, 2.4, 0.65] },
+  mouldBack: { f: mouldBack, box: [-2.4, -2.4, -1.05, 2.4, 2.4, 0.1] },
+  mouldFront: { f: mouldFront, box: [-2.4, -2.4, -0.1, 2.4, 2.4, 0.82] },
 };

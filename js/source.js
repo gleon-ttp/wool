@@ -9,8 +9,8 @@ export function startMeshing(small) {
       { name: 'rimWire', part: 'rim', h: 0.075 },
       { name: 'plateWire', part: 'plate', h: 0.07 },
       { name: 'padWire', part: 'pad', h: 0.08 },
-      { name: 'mouldBack', part: 'mouldBack', h: small ? 0.046 : 0.04, edges: true },
-      { name: 'mouldFront', part: 'mouldFront', h: small ? 0.046 : 0.04, edges: true },
+      { name: 'mouldBack', part: 'mouldBack', h: small ? 0.036 : 0.03, edges: true },
+      { name: 'mouldFront', part: 'mouldFront', h: small ? 0.036 : 0.03, edges: true },
     ],
   ];
   const source = { queue: [], error: null, onmesh: null, onerror: null };

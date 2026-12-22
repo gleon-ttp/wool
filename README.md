@@ -35,6 +35,7 @@ Poi apri <http://localhost:8000>.
 | --- | --- |
 | `index.html`, `css/style.css` | Pagina e stile |
 | `js/sdf.js` | Forma del volante e dello stampo, come funzioni di distanza |
+| `js/mould.js` | Portastampo: piastre, colonne, estrattori, raccordi |
 | `js/source.js`, `js/worker.js`, `js/mesher.js` | Calcolo dei triangoli nel browser, su tre thread separati |
 | `js/stage.js` | Scena 3D, materiali, tagli e animazioni |
 | `js/main.js` | Scorrimento, trascinamento e controlli |
@@ -43,7 +44,7 @@ Poi apri <http://localhost:8000>.
 
 Il volante non è un file CAD: è un modello dimostrativo ispirato a un lavoro di Wooltech. Le cavità dello stampo si ottengono sottraendo il volante ai due blocchi. Non è un progetto di stampo reale.
 
-Comandi: trascina per ruotare, disegna un cerchio attorno al centro per sterzare, tocca due volte per raddrizzare. Con il visualizzatore selezionato, le frecce ruotano, `+`/`-` cambiano lo zoom e `0` raddrizza. A schermo intero funzionano anche rotella e pizzico; `Esc` chiude.
+Comandi: trascina per ruotare, disegna un arco attorno al centro per sterzare, tocca due volte per raddrizzare. Con il visualizzatore selezionato, le frecce ruotano, `+`/`-` cambiano lo zoom e `0` raddrizza. A schermo intero funzionano anche rotella e pizzico; `Esc` chiude.
 
 ## Indicizzazione
 

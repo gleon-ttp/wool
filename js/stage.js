@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three/three.js';
+import { buildMould } from './mould.js';
 
 const SCAN = 0x2417f2; // luce dello scanner: punti, reticolo, facce di sezione
 const SEAMS = [54, 84, 96, 126, 207, 333].map((d) => (d * Math.PI) / 180);
@@ -116,6 +117,9 @@ function crispText(material) {
   return material;
 }
 
+const QZ = (a) => new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), a);
+const turnOf = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
 export class Stage {
   constructor(canvas, { small, reduced }) {
     this.canvas = canvas; this.small = small; this.reduced = reduced;
@@ -131,13 +135,15 @@ export class Stage {
 
     this.turn = new THREE.Group();   // rotazione complessiva
     this.scene.add(this.turn);
-    // Orientamento in tre angoli: x inclina, y gira attorno, z sterza. Così il pezzo non resta mai storto.
-    this.user = V(0, 0, 0);
-    this.spin = V(0, 0, 0);
-    this.base = V(0, 0, 0);
+    // turn = user * base: user è la rotazione data dal dito, base la posa della sezione
+    this.user = new THREE.Quaternion();
+    this.pose = V(0, 0, 0);
+    this.base = new THREE.Quaternion();
+    this.spin = V(0, 0, 0); // inerzia, in radianti al secondo
+    this.goal = null;       // orientamento da raggiungere, oppure 'home'
     this.ray = new THREE.Raycaster();
     this.view = { stage: 'hero', t: 0, mode: 'shaded', section: 0, explode: 0, zoom: 1, shift: [0, 0], fit: 1 };
-    this.now = { dist: 14, ox: 0, oy: 0, explode: 0, mould: 0, open: 1, wall: 1, solid: 1 };
+    this.now = { dist: 14, ox: 0, oy: 0, explode: 0, mould: 0, front: 0, back: 0, part: 0, eject: 0, wall: 1, solid: 1 };
     this.planes = {}; // un piano di taglio per livello
     for (const n of ['solid', 'points', 'wire']) this.planes[n] = new THREE.Plane(V(0, 1, 0), 99);
     this.parts = {};
@@ -162,9 +168,6 @@ export class Stage {
       points: scatteredPoints(new THREE.PointsMaterial({ color: SCAN, size: this.small ? 0.024 : 0.018, transparent: true, clippingPlanes: b, toneMapped: false }), this.fly),
       wireCap: new THREE.MeshBasicMaterial({ color: 0x8f8bf5, side: THREE.BackSide, clippingPlanes: c, toneMapped: false }),
       ghost: new THREE.MeshStandardMaterial({ color: 0xa9abaf, roughness: 1, envMapIntensity: 0.5 }),
-      mouldBack: new THREE.MeshStandardMaterial({ color: 0x9fb3a6, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
-      mouldFront: new THREE.MeshStandardMaterial({ color: 0xa9c4b3, roughness: 0.4, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }),
-      edge: new THREE.LineBasicMaterial({ color: 0x23302a, transparent: true, opacity: 0.7 }),
       thread: std({ color: 0xc4c7cd, roughness: 0.8 }),
       name: crispText(new THREE.MeshBasicMaterial({ color: 0xb4beff, transparent: true, clippingPlanes: a, toneMapped: false })),
     };
@@ -174,6 +177,8 @@ export class Stage {
     this.groups = {}; // un gruppo per pezzo, così l'esploso muove tutti i livelli insieme
     for (const n of ['rim', 'plate', 'pad']) { this.groups[n] = new THREE.Group(); this.turn.add(this.groups[n]); }
     this.layers = { solid: [], caps: [], wire: [], wireCaps: [], points: [] };
+    this.mould = buildMould();
+    this.turn.add(this.mould.front, this.mould.back);
     this.wall(); this.wordmark();
   }
 
@@ -242,9 +247,9 @@ export class Stage {
   receive(m) {
     const add = (group, obj, layer) => { group.add(obj); this.layers[layer].push(obj); };
     if (m.name.startsWith('mould')) {
-      const mesh = new THREE.Mesh(geometry(m), this.mats[m.name]);
-      mesh.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(m.edges, 3)), this.mats.edge));
-      this.parts[m.name] = mesh; mesh.visible = false; this.turn.add(mesh);
+      const mesh = new THREE.Mesh(geometry(m), this.mould.mats.steel);
+      mesh.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(m.edges, 3)), this.mould.mats.edge));
+      this.parts[m.name] = mesh; this.mould[m.name === 'mouldBack' ? 'back' : 'front'].add(mesh);
     } else if (m.name.endsWith('Wire')) {
       const n = m.name.slice(0, -4), solid = geometry(m), lines = new THREE.BufferGeometry();
       lines.setAttribute('position', solid.getAttribute('position'));
@@ -287,64 +292,59 @@ export class Stage {
     this.camera.updateProjectionMatrix();
   }
 
-  // Punto toccato, letto sul piano del volante: distanza dal centro (1 = corona) e angolo.
-  // Se il volante è quasi di taglio si usa il cerchio visto sullo schermo.
-  polar(x, y) {
-    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.base.x + this.user.x, this.base.y + this.user.y, 0));
-    const axis = V(0, 0, 1).applyQuaternion(turn), side = Math.sign(axis.z) || 1;
+  // Punto toccato, letto sul piano del volante com'era all'inizio del gesto:
+  // distanza dal centro (1 = corona) e angolo. Se è quasi di taglio si usa il cerchio visto sullo schermo.
+  polar(x, y, frame) {
+    const axis = V(0, 0, 1).applyQuaternion(frame), side = Math.sign(axis.z) || 1;
     this.ray.setFromCamera({ x: (x / this.size.x) * 2 - 1, y: 1 - (y / this.size.y) * 2 }, this.camera);
-    const { origin: o, direction: d } = this.ray.ray, slope = d.dot(axis);
-    if (Math.abs(slope) > 0.35) {
-      const p = d.clone().multiplyScalar(-o.dot(axis) / slope).add(o).applyQuaternion(turn.invert());
-      return { rho: Math.hypot(p.x, p.y) / 1.72, angle: Math.atan2(p.y, p.x), dir: 1 };
-    }
-    const p = d.clone().multiplyScalar(-o.z / d.z).add(o);
-    return { rho: Math.hypot(p.x, p.y) / 1.72, angle: Math.atan2(p.y, p.x) * side, dir: side };
+    const { origin: o, direction: d } = this.ray.ray, slope = d.dot(axis), flat = Math.abs(slope) > 0.35;
+    const p = d.clone().multiplyScalar(flat ? -o.dot(axis) / slope : -o.z / d.z).add(o);
+    if (flat) p.applyQuaternion(frame.clone().invert());
+    return { rho: Math.hypot(p.x, p.y) / 1.72, angle: Math.atan2(p.y, p.x) * (flat ? 1 : side) };
   }
 
   grab(x, y) {
     this.spin.set(0, 0, 0); this.goal = null;
-    this.hold = { x, y, mark: [x, y], heading: null, bend: 0, swept: 0, path: 0, steer: false, from: this.user.clone(), last: this.polar(x, y), start: this.polar(x, y) };
+    const frame = this.turn.quaternion.clone();
+    this.hold = { x, y, frame, mark: [x, y], heading: null, bend: 0, swept: 0, path: 0, steer: false, off: null, last: this.polar(x, y, frame) };
   }
 
-  // Strisciando si gira attorno al pezzo; con un gesto circolare, o lungo la corona, si sterza.
+  // Strisciando il volante segue il dito in ogni direzione, senza limiti.
+  // Solo se il dito disegna davvero un arco attorno al centro, il volante sterza.
   drag(x, y, ms) {
     const g = this.hold;
     if (!g) return;
     this.touched = true;
-    const dx = x - g.x, dy = y - g.y, now = this.polar(x, y);
-    const turned = Math.atan2(Math.sin(now.angle - g.last.angle), Math.cos(now.angle - g.last.angle));
-    g.x = x; g.y = y; g.last = now; g.path += Math.hypot(dx, dy);
-    if (Math.min(now.rho, g.start.rho) > 0.12) g.swept += turned;
+    const dx = x - g.x, dy = y - g.y, now = this.polar(x, y, g.frame);
+    // Vicino al centro l'angolo salta: lì conta poco
+    const turned = turnOf(now.angle - g.last.angle) * Math.min(Math.max((Math.min(now.rho, g.last.rho) - 0.1) / 0.25, 0), 1);
+    g.x = x; g.y = y; g.last = now; g.path += Math.hypot(dx, dy); g.swept += turned;
+    const radius = Math.max(60, (1.72 * this.size.y) / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.now.dist));
     const mx = x - g.mark[0], my = y - g.mark[1];
-    if (Math.hypot(mx, my) > 9) {
-      const h = Math.atan2(my, mx);
-      if (g.heading !== null) g.bend += Math.atan2(Math.sin(h - g.heading), Math.cos(h - g.heading));
+    if (Math.hypot(mx, my) > 10) {
+      const h = Math.atan2(-my, mx);
+      if (g.heading !== null) g.bend += turnOf(h - g.heading);
       g.heading = h; g.mark = [x, y];
     }
-    const radius = (1.9 * this.size.y) / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.now.dist);
-    if (!g.steer) {
-      const arc = Math.abs(g.swept) * radius * g.start.rho;
-      const alongRim = g.path > 14 && g.path < 60 && g.start.rho > 0.78 && g.start.rho < 1.2 && arc > g.path * 0.8;
-      const circling = Math.abs(g.bend) > 0.75 && Math.abs(g.swept) > 0.5;
-      if (alongRim || circling) {
-        // Era una sterzata fin dall'inizio: si annulla l'inclinazione presa nel frattempo
-        g.steer = true;
-        this.goal = V(g.from.x, g.from.y, NaN);
-        this.user.z += g.swept;
-        this.spin.set(0, 0, 0);
-        return;
-      }
+    const side = V(0, 0, 1).applyQuaternion(g.frame).z < 0 ? -1 : 1;
+    const match = (g.bend * side) / (g.swept || 1); // in un cerchio attorno al centro il dito curva quanto l'angolo percorso
+    if (!g.steer && g.path < radius * 2 && Math.abs(g.bend) > 0.5 && Math.abs(g.swept) > 0.5 && match > 0.5 && match < 1.9) {
+      g.steer = true;
+      g.off = g.frame.clone().multiply(QZ(g.swept)).invert().multiply(this.turn.quaternion); // inclinazione presa nel frattempo, da riassorbire
+      this.spin.set(0, 0, 0);
     }
-    const k = 1.9 / Math.max(radius, 60), mix = Math.min(1, ms / 40), v = 1000 / Math.max(ms, 4);
+    const k = 1.3 / radius;
     const move = g.steer ? V(0, 0, turned) : V(dy * k, dx * k, 0);
-    this.rotate(move);
-    this.spin.lerp(move.multiplyScalar(v), mix);
+    if (!g.steer) this.rotate(move);
+    this.spin.lerp(move.multiplyScalar(1000 / Math.max(ms, 8)).clampLength(0, 4.5), Math.min(1, ms / 50));
   }
 
+  // x e y ruotano rispetto allo schermo, z attorno all'asse del volante
   rotate(d) {
-    this.user.add(d);
-    this.user.x = Math.min(Math.max(this.user.x, -1.45 - this.base.x), 1.45 - this.base.x);
+    const a = Math.hypot(d.x, d.y);
+    if (a) this.user.premultiply(new THREE.Quaternion().setFromAxisAngle(V(d.x / a, d.y / a, 0), a));
+    if (d.z) this.user.multiply(this.base).multiply(QZ(d.z)).multiply(this.base.clone().invert());
+    this.user.normalize();
   }
 
   // Durante il movimento, se il dispositivo fatica, cala la risoluzione; da fermo torna piena.
@@ -360,16 +360,11 @@ export class Stage {
 
   look(name) {
     const [x, y] = { fronte: [0, 0], retro: [0, Math.PI], lato: [0, -Math.PI / 2], tre: [-0.3, -0.62] }[name];
-    this.goal = V(x, y, 0).sub(this.base);
+    this.goal = new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, 0));
     this.spin.set(0, 0, 0); this.touched = true;
-    this.unwind();
   }
 
-  // Toglie i giri completi, così il ritorno prende la via più breve
-  unwind() {
-    const to = this.goal || V(0, 0, 0), full = Math.PI * 2;
-    for (const a of ['y', 'z']) this.user[a] -= Math.round((this.user[a] - to[a]) / full) * full;
-  }
+  home() { this.goal = 'home'; this.spin.set(0, 0, 0); }
 
   // Sposta il piano di taglio dalle coordinate del pezzo a quelle della scena.
   cut(plane, nx, ny, nz, c) { plane.normal.set(nx, ny, nz); plane.constant = c; plane.applyMatrix4(this.turn.matrixWorld); }
@@ -382,60 +377,70 @@ export class Stage {
 
     const pose = {
       hero: [-0.16, -0.5, -0.05], scan: [-0.12, 0.42 - t * 0.5, 0], explode: [-0.28, -0.75 - t * 0.35, 0],
-      mould: [-0.42, -0.85 + t * 0.25, 0.04], inspect: [-0.3, -0.62, 0],
+      mould: [0.32, -0.98 + t * 0.04, 0], inspect: [-0.3, -0.62, 0],
     }[stage];
     const sway = still || this.touched ? 0 : Math.sin(this.time * 0.5) * 0.09;
-    this.base.lerp(V(pose[0], pose[1] + sway, pose[2]), 1 - Math.exp(-(k > 5 ? k : 4) * dt));
+    // Finché il volante intero sta svanendo o ricomparendo, posa e inquadratura restano quelle dell'apertura
+    const leaving = stage === 'scan' && t < 0.54 && n.solid > 0.04 && !still;
+    if (!leaving) this.pose.lerp(V(pose[0], pose[1] + sway, pose[2]), 1 - Math.exp(-(k > 5 ? k : 4) * dt));
+    this.base.setFromEuler(new THREE.Euler(this.pose.x, this.pose.y, this.pose.z));
 
-    if (this.goal) {
-      // Durante una sterzata l'obiettivo riguarda solo l'inclinazione (z non definito)
-      let gap = 0;
-      for (const a of ['x', 'y', 'z']) if (!Number.isNaN(this.goal[a])) {
-        this.user[a] = damp(this.user[a], this.goal[a], k * 1.6, dt);
-        gap = Math.max(gap, Math.abs(this.user[a] - this.goal[a]));
-      }
-      if (gap < 0.002) this.goal = null;
+    const g = this.hold;
+    if (g && g.steer) {
+      g.off.slerp(new THREE.Quaternion(), 1 - Math.exp(-14 * dt));
+      this.user.copy(g.frame).multiply(QZ(g.swept)).multiply(g.off).multiply(this.base.clone().invert()).normalize();
+    } else if (this.goal) {
+      const to = this.goal === 'home' ? new THREE.Quaternion() : this.goal.clone().multiply(this.base.clone().invert());
+      this.user.slerp(to, 1 - Math.exp(-k * 1.6 * dt));
+      if (this.user.angleTo(to) < 0.002) { this.user.copy(to); this.goal = null; }
     }
     if (!dragging) {
       if (this.spin.lengthSq() > 0.0004 && !still) {
         this.rotate(this.spin.clone().multiplyScalar(dt));
-        this.spin.multiplyScalar(Math.exp(-3.4 * dt));
+        this.spin.multiplyScalar(Math.exp(-5 * dt));
       }
-      if (stage !== 'inspect' && stage !== 'hero') { this.unwind(); this.user.multiplyScalar(Math.exp(-2.5 * dt)); }
+      if (stage !== 'inspect' && stage !== 'hero') this.user.slerp(new THREE.Quaternion(), 1 - Math.exp(-2.5 * dt));
     }
 
-    this.turn.rotation.set(this.base.x + this.user.x, this.base.y + this.user.y, this.base.z + this.user.z);
+    this.turn.quaternion.copy(this.user).multiply(this.base);
     this.turn.updateMatrixWorld(true);
 
     // Inquadratura
     const [w, h] = [this.size.x, this.size.y];
-    const span = { hero: 4.15, scan: 4.4, explode: 5, mould: 7.4, inspect: 4.9 }[stage] / v.fit;
+    const span = { hero: 4.15, scan: 4.4, explode: 5, mould: 9.8, inspect: 4.9 }[stage] / v.fit;
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const room = Math.min(1, (w / h) * (1 - Math.abs(v.shift[0]) * 1.1));
-    n.dist = damp(n.dist, (span / (2 * tan * room)) / v.zoom, k, dt);
-    n.ox = damp(n.ox, v.shift[0] * w, k, dt); n.oy = damp(n.oy, v.shift[1] * h, k, dt);
+    const dist = (span / (2 * tan * room)) / v.zoom;
+    if (!leaving) {
+      n.dist = damp(n.dist, dist, k, dt);
+      n.ox = damp(n.ox, v.shift[0] * w, k, dt); n.oy = damp(n.oy, v.shift[1] * h, k, dt);
+    }
     this.camera.position.set(0, 0, n.dist);
     this.camera.setViewOffset(w, h, -n.ox, -n.oy, w, h);
 
     // Esploso
     const ex = stage === 'explode' ? ease(0.05, 0.45, t) : stage === 'inspect' ? v.explode : 0;
     n.explode = damp(n.explode, ex, k * 1.3, dt);
-    this.groups.pad.position.z = n.explode * 1.25;
-    this.groups.rim.position.z = 0;
-    this.groups.plate.position.z = n.explode * -1.1;
-
-    // Stampo: si chiude sul pezzo, poi si apre
-    const on = stage === 'mould' && this.parts.mouldBack && this.parts.mouldFront;
+    // Stampo: si chiude sul pezzo, si riapre con il pezzo nel lato mobile, poi gli estrattori lo spingono fuori
+    const M = this.mould, on = stage === 'mould' && this.parts.mouldBack && this.parts.mouldFront;
+    const shut = 1 - ease(0.06, 0.34, t), open = ease(0.46, 0.7, t), push = ease(0.72, 0.82, t), out = ease(0.84, 0.97, t);
+    const go = (name, to) => { n[name] = damp(n[name], to, k * 1.6, dt); };
     n.mould = damp(n.mould, on ? 1 : 0, k, dt);
-    n.open = damp(n.open, on ? 1 - ease(0.08, 0.36, t) + ease(0.52, 0.85, t) : 1.3, k * 1.6, dt);
-    for (const [name, dir] of [['mouldFront', 1.95], ['mouldBack', -1.55]]) {
-      const p = this.parts[name];
-      if (!p) continue;
-      p.visible = n.mould > 0.02;
-      p.position.z = dir * (n.open + (1 - n.mould) * 4);
-    }
+    go('front', on ? 2.5 * shut + 2.95 * open : 3); go('back', on ? -1.5 * (shut + open) : -2);
+    go('eject', on ? 0.42 * push * (1 - out) : 0);
+    go('part', on ? -1.5 * open + 0.42 * push + 0.55 * out : 0);
+    M.front.visible = M.back.visible = n.mould > 0.02 && !!this.parts.mouldBack && !!this.parts.mouldFront;
+    M.front.position.z = n.front + (1 - n.mould) * 9; M.back.position.z = n.back - (1 - n.mould) * 9;
+    M.ejector.position.z = n.eject;
+    this.groups.pad.position.z = n.part + n.explode * 1.25;
+    this.groups.rim.position.z = n.part;
+    this.groups.plate.position.z = n.part - n.explode * 1.1;
 
-    n.solid = damp(n.solid, stage === 'scan' && t < 0.54 ? 0 : 1, stage === 'scan' && t > 0.6 ? 1e4 : k * 1.2, dt);
+    // Quanto si vede il volante intero nel passaggio con i puntini sparsi.
+    // Nel resto della scansione è zero, così risalendo non ricompare mai.
+    if (stage === 'hero') n.solid = damp(n.solid, n.solid > 0.3 || Math.abs(n.dist / dist - 1) < 0.02 ? 1 : 0, k * 1.2, dt);
+    else if (stage === 'scan') n.solid = t < 0.5 ? damp(n.solid, 0, k * 1.6, dt) : 0;
+    else n.solid = 1;
     this.paint(stage, t, v);
 
     // Parete con riflesso: presente all'apertura e nell'ispezione
@@ -470,7 +475,7 @@ export class Stage {
 
     const active = new Set([A, B]);
     // Tra apertura e scansione il volante svanisce mentre compaiono i punti già sparsi
-    const fade = this.now.solid;
+    const fade = early || stage === 'hero' ? this.now.solid : 1;
     if (early && fade > 0.01) active.add('solid');
     if (stage === 'hero' && fade < 0.99) active.add('points');
     for (const n of ['rim', 'plate', 'pad', 'thread', 'name']) this.mats[n].opacity = fade > 0.99 ? 1 : fade;

@@ -3,7 +3,7 @@ import { startMeshing } from './source.js';
 const $ = (s) => document.querySelector(s);
 const small = matchMedia('(max-width: 860px)').matches;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const canvas = $('#scena'), grip = $('#presa'), hint = $('#suggerimento'), root = document.documentElement;
+const canvas = $('#scena'), grip = $('#presa'), cover = $('#afferra'), hint = $('#suggerimento'), root = document.documentElement;
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 
 let source = null, broken = null;
@@ -37,7 +37,9 @@ async function start() {
   let press = null, lastTap = 0, lastMove = 0, bar = 0, gap = [0, 1];
   const pointers = new Map();
   let pinch = 0;
-  for (const el of [canvas, grip]) {
+  for (const el of [canvas, cover, grip]) {
+    // Sulle superfici del volante la pagina resta ferma, anche dove touch-action non basta
+    if (el !== canvas) el.addEventListener('touchmove', (e) => { if (e.cancelable && getComputedStyle(el).touchAction === 'none') e.preventDefault(); }, { passive: false });
     const at = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     el.addEventListener('pointerdown', (e) => {
       pointers.set(e.pointerId, [e.clientX, e.clientY]);
@@ -51,7 +53,7 @@ async function start() {
       pointers.set(e.pointerId, [e.clientX, e.clientY]);
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-        if (pinch) zoom(d / pinch);
+        if (pinch && el === grip) zoom(d / pinch);
         pinch = d;
         return;
       }
@@ -67,8 +69,8 @@ async function start() {
       stage.hold = null;
       if (e.timeStamp - lastMove > 80 || pinch) stage.spin.set(0, 0, 0);
       // Doppio tocco sul volante: torna dritto
-      if (el === grip && press && e.type === 'pointerup' && e.timeStamp - press.t < 350) {
-        if (e.timeStamp - lastTap < 450) { straighten(); lastTap = 0; } else lastTap = e.timeStamp;
+      if (el !== canvas && press && e.type === 'pointerup' && e.timeStamp - press.t < 350) {
+        if (e.timeStamp - lastTap < 450) { if (el === grip) straighten(); else stage.home(); lastTap = 0; } else lastTap = e.timeStamp;
       }
       press = null;
     };
@@ -118,7 +120,7 @@ async function start() {
     $('input[name=modo][value=shaded]').checked = true;
     $('#sezione').value = $('#esploso').value = 0;
     setMode(); sliders();
-    view.zoom = 1; stage.goal = { x: 0, y: 0, z: 0 }; stage.spin.set(0, 0, 0); stage.unwind();
+    view.zoom = 1; stage.home();
   }
 
   const full = $('#schermo');
@@ -148,8 +150,8 @@ async function start() {
     if (view.stage === 'inspect' && name !== 'inspect') resetInspection();
     view.stage = name;
     view.shift = narrow ? [0, name === 'inspect' ? (gap[0] + gap[1]) / 2 / (h - 56) - 0.5 : name === 'hero' ? (0.28 * h + 3) / (h - 56) - 0.5 : -0.18]
-      : name === 'inspect' ? [0.08, 0.01 - bar / 2] : [0.235, 0.015];
-    view.fit = narrow ? (name === 'inspect' ? Math.min(0.98, (gap[1] - gap[0] - 12) / (innerWidth * 0.8)) : name === 'hero' ? Math.min(0.84, (0.56 * h - 94) / (innerWidth * 0.93)) : 0.9) : name === 'hero' ? 0.86 : name === 'inspect' ? Math.min(0.8, 0.9 - bar) : 0.84;
+      : name === 'inspect' ? [0.08, 0.01 - bar / 2] : name === 'mould' ? [0.18, 0] : [0.235, 0.015];
+    view.fit = narrow ? (name === 'inspect' ? Math.min(0.98, (gap[1] - gap[0] - 12) / (innerWidth * 0.8)) : name === 'hero' ? Math.min(0.84, (0.56 * h - 94) / (innerWidth * 0.93)) : name === 'mould' ? Math.min(0.94, (0.56 * h - 75) / (innerWidth * 0.9)) : 0.9) : name === 'hero' ? 0.86 : name === 'inspect' ? Math.min(0.8, 0.9 - bar) : 0.84;
     if (name !== 'inspect') view.zoom = 1;
     return true;
   }
