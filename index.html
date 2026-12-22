@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wooltech, bozza non ufficiale</title>
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow">
+<meta name="description" content="Bozza di studio non ufficiale. Rifacimento sperimentale del sito Wooltech, non collegato al sito in produzione.">
+<meta name="theme-color" content="#c3c5c8">
+<link rel="icon" href="assets/icona.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="vendor/three/three.js">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<a class="skip" href="#contenuto">Vai al contenuto</a>
+
+<aside class="notice" aria-label="Avviso">
+  <p><strong>Anteprima non ufficiale.</strong> Bozza di studio, non collegata al sito in produzione.</p>
+</aside>
+
+<canvas id="scena" role="img" aria-label="Modello 3D di un volante a tre razze, ruotabile"></canvas>
+
+<header class="top">
+  <a class="name" href="#inizio">WOOLTECH</a>
+  <nav aria-label="Principale">
+    <a href="#percorso">Percorso</a>
+    <a href="#stampi">Stampi</a>
+    <a href="#ispezione">Ispezione</a>
+    <a href="#progetti">Progetti</a>
+  </nav>
+</header>
+
+<main id="contenuto">
+  <section class="hero" id="inizio" data-stage="hero">
+    <div class="copy">
+      <h1>Modellazione&nbsp;3D e progettazione stampi</h1>
+      <p>Vent’anni di esperienza, prima nella fresatura e poi nella progettazione di stampi per fonderia, termoplastici e termoformatura.</p>
+      <p class="actions"><a class="button" href="#ispezione">Ispeziona il modello</a> <a class="link" href="#progetti">Guarda i progetti</a></p>
+    </div>
+    <p class="hint" id="suggerimento">Trascina il volante per ruotarlo</p>
+  </section>
+
+  <div class="story" id="percorso">
+    <section class="step" data-stage="scan">
+      <div class="copy">
+        <h2>Dal prototipo al modello matematico</h2>
+        <p>Il reverse engineering parte da un oggetto che esiste già. La forma viene rilevata come nuvola di punti, ricostruita come reticolo e infine come superfici modificabili.</p>
+        <ol class="phase" id="fasi" aria-label="Fasi della ricostruzione">
+          <li>Prototipo</li><li>Punti</li><li>Reticolo</li><li>Superfici</li>
+        </ol>
+      </div>
+    </section>
+    <section class="step" data-stage="explode">
+      <div class="copy">
+        <h2>Idee che si trasformano in realtà</h2>
+        <p>Lo sviluppo prodotto parte da uno schizzo, un ingombro o un’esigenza. Nel co-design la forma si discute mentre nasce. Ogni componente trova il suo posto nell’assieme, e una modifica si valuta quando costa ancora poco.</p>
+      </div>
+    </section>
+    <section class="step" data-stage="mould">
+      <div class="copy">
+        <h2>Dal pezzo allo stampo</h2>
+        <p>Il volume del pezzo si sottrae ai due semistampi: quello che resta è la cavità. Linea di divisione, sformi, colonne di guida e raffreddamento si decidono qui.</p>
+      </div>
+    </section>
+    <div class="tags" id="etichette" aria-hidden="true"><span>Cover</span><span>Corona</span><span>Piastra</span></div>
+  </div>
+
+  <section class="processes" id="stampi">
+    <div class="wide">
+      <h2>Fonderia, termoplastici e termoformatura chiedono stampi diversi</h2>
+      <div class="trio">
+        <article>
+          <svg viewBox="0 0 360 260" aria-hidden="true">
+            <defs><pattern id="h" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V9" stroke="currentColor" stroke-width="1" opacity=".55"/></pattern>
+            <clipPath id="c1"><path d="M160 20h40l-8 60v30h88v80H80v-80h88V80z"/></clipPath></defs>
+            <path class="body" d="M30 60H165L168 80v30H80v80H280V110H192V80l3-20H330V230H30z"/>
+            <g clip-path="url(#c1)"><rect class="fill pour" x="70" y="20" width="220" height="172"/></g>
+            <path class="line" d="M160 20l5 40 3 20v30H80v80H280v-80H192V80l3-20 5-40M30 150H80M280 150h50"/>
+          </svg>
+          <div>
+          <h3>Fonderia</h3>
+          <p>Il metallo fuso riempie la forma e si ritira mentre solidifica. Lo stampo deve prevedere il ritiro, l’alimentazione e l’uscita dell’aria.</p>
+          </div>
+        </article>
+        <article>
+          <svg viewBox="0 0 360 260" aria-hidden="true">
+            <g class="slide"><path class="body" d="M195 40H330V230H195V190H215V80H195z"/><path class="line" d="M195 40V80h20V190H195v40"/></g>
+            <path class="body" d="M60 40H195V80H177V122H60zM60 138H177V190H195V230H60z"/>
+            <path class="fill shot" d="M60 124H179V82H213V188H179V136H60z"/>
+            <path class="line" d="M195 40V80H177V122H20l0 16H177V190H195v40"/>
+          </svg>
+          <div>
+          <h3>Termoplastici</h3>
+          <p>Il materiale entra in pressione in una cavità chiusa. Spessori costanti, sformo e raffreddamento decidono la qualità e il tempo di ciclo.</p>
+          </div>
+        </article>
+        <article>
+          <svg viewBox="0 0 360 260" aria-hidden="true">
+            <path class="body" d="M30 230V190H90L112 92H248L270 190H330V230z"/>
+            <path class="line" d="M30 190H90L112 92H248L270 190H330M140 230V100M180 230V100M220 230V100"/>
+            <path class="sheet" d="M30 60C90 60 110 60 180 60S270 60 330 60"/>
+          </svg>
+          <div>
+          <h3>Termoformatura</h3>
+          <p>Una lastra scaldata si adatta a un solo semistampo con il vuoto. Contano gli angoli, i fori di aspirazione e quanto la lastra si assottiglia.</p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="inspect" id="ispezione" data-stage="inspect" aria-labelledby="t-isp">
+    <div class="head">
+      <h2 id="t-isp">Ruota, seziona e controlla il volante</h2>
+      <p>Zebra per la continuità delle superfici, sformo per capire se il pezzo esce dallo stampo.</p>
+    </div>
+    <div class="surface" id="presa" tabindex="0" role="application" aria-label="Visualizzatore 3D. Frecce per ruotare, più e meno per lo zoom."></div>
+    <div class="legend" id="legenda" hidden>
+      <span><i style="background:#f8cf62"></i>Esce dal fronte</span><span><i style="background:#5a8ff0"></i>Esce dal retro</span><span><i style="background:#acacaf"></i>Sformo da 1° a 5°</span><span><i style="background:#e0343a"></i>Meno di 1°</span>
+    </div>
+    <div class="tools">
+      <fieldset class="seg"><legend>Aspetto</legend>
+        <label><input type="radio" name="modo" value="shaded" checked><span>Finito</span></label>
+        <label><input type="radio" name="modo" value="wire"><span>Reticolo</span></label>
+        <label><input type="radio" name="modo" value="zebra"><span>Zebra</span></label>
+        <label><input type="radio" name="modo" value="draft"><span>Sformo</span></label>
+      </fieldset>
+      <fieldset class="seg"><legend>Vista</legend>
+        <button type="button" data-look="tre">3/4</button><button type="button" data-look="fronte">Fronte</button><button type="button" data-look="lato">Lato</button><button type="button" data-look="retro">Retro</button>
+      </fieldset>
+      <label class="range" for="sezione"><span>Sezione</span><input id="sezione" type="range" min="0" max="100" value="0"></label>
+      <label class="range" for="esploso"><span>Esploso</span><input id="esploso" type="range" min="0" max="100" value="0"></label>
+      <div class="seg zoom"><button type="button" id="meno" aria-label="Riduci">−</button><button type="button" id="piu" aria-label="Ingrandisci">+</button><button type="button" id="schermo" aria-pressed="false">Schermo intero</button></div>
+    </div>
+  </section>
+
+  <section class="works" id="progetti">
+    <div class="wide">
+      <h2>I miei progetti</h2>
+      <p class="lead">Immagini tratte dal sito attuale di Wooltech.</p>
+      <ul class="gallery">
+        <li><figure><img src="assets/lavori/volante-pelle.webp" width="1152" height="863" loading="lazy" alt="Volante con corona in pelle cucita e razze metalliche lucide"><figcaption><strong>Volante in pelle</strong>Sviluppo prodotto</figcaption></figure></li>
+        <li><figure><img src="assets/lavori/volante-razze.webp" width="1099" height="1098" loading="lazy" alt="Modello CAD di un volante con tre coppie di razze metalliche"><figcaption><strong>Volante a razze doppie</strong>Modello 3D dell’assieme</figcaption></figure></li>
+        <li><figure><img src="assets/lavori/tetto-cabina.webp" width="1099" height="958" loading="lazy" alt="Modello del tetto di una cabina sovrapposto ai disegni di partenza"><figcaption><strong>Tetto per cabina</strong>Dal disegno alle superfici</figcaption></figure></li>
+        <li><figure><img src="assets/lavori/scansione.webp" width="1152" height="861" loading="lazy" alt="Scanner a luce strutturata blu puntato su piastre metalliche"><figcaption><strong>Rilievo con scanner</strong>Reverse engineering</figcaption></figure></li>
+        <li><figure><img src="assets/lavori/ruota-analisi.webp" width="1099" height="1097" loading="lazy" alt="Ruota a sei razze colorata in giallo e blu da un’analisi del modello"><figcaption><strong>Ruota a sei razze</strong>Confronto a colori sul modello</figcaption></figure></li>
+        <li><figure><img src="assets/lavori/stampo.webp" width="1099" height="1096" loading="lazy" alt="Assieme di uno stampo con piastre trasparenti e componenti interni visibili"><figcaption><strong>Stampo completo</strong>Progettazione stampi</figcaption></figure></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="where">
+    <div class="wide two">
+      <div><h2>Anche nella vostra sede</h2><p>Posso spostarmi presso il cliente per seguire e discutere ogni fase del progetto davanti allo stesso modello.</p></div>
+      <div><h2>Si lavora in Siemens NX</h2><p>È il software che uso per modellare i pezzi e progettare gli stampi.</p></div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wide">
+    <p>Rifacimento sperimentale a scopo dimostrativo, per revisione interna. Il nome Wooltech, i testi, i loghi e le foto dei lavori restano di proprietà del legittimo titolare.</p>
+    <p>Il volante 3D è un modello dimostrativo generato via codice, ispirato a un lavoro mostrato sul sito.</p>
+  </div>
+</footer>
+<noscript><style>.hero{background:#c3c5c8 url(assets/volante.webp) 100% 50%/contain no-repeat}.step{min-height:0!important}.inspect{display:none!important}</style></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

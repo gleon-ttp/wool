@@ -1,0 +1,16 @@
+# Anteprima non ufficiale: nessuna pagina va indicizzata.
+#
+# Il divieto è nel meta tag "noindex, nofollow" di ogni pagina. La scansione
+# resta permessa di proposito: con "Disallow: /" i motori di ricerca non
+# leggerebbero il noindex e potrebbero elencare comunque l'indirizzo.
+
+User-agent: *
+Allow: /
+
+# Raccolta di contenuti per addestramento: esclusa.
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: CCBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+Disallow: /

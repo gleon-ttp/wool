@@ -1,1 +1,52 @@
-# wool
+# Wooltech, bozza di studio
+
+> **Anteprima non ufficiale.** Rifacimento sperimentale fatto da zero, a scopo dimostrativo e per revisione interna. Non è il sito di Wooltech, non lo sostituisce e non è collegato a quello in produzione, wooltech.it.
+
+**Anteprima:** <https://gleon-ttp.github.io/wool/>
+
+## Che cos'è
+
+Una proposta di landing page per Wooltech, che si occupa di modellazione 3D e progettazione stampi. Al centro c'è un volante 3D che si può ruotare, sezionare e smontare. Scorrendo la pagina diventa nuvola di punti, reticolo, superfici e infine stampo.
+
+Struttura, grafica e codice sono nuovi. Dal sito attuale vengono i contenuti di partenza e le immagini dei lavori.
+
+## Proprietà dei contenuti
+
+Nome, marchio, testi, loghi e foto dei lavori restano di proprietà del legittimo titolare. In particolare, le immagini in `assets/lavori/` sono ritagli di schermate del sito attuale, usate solo per valutare la bozza. La loro presenza in questo repository pubblico non concede alcuna licenza d'uso.
+
+Prima di un'eventuale pubblicazione servono l'approvazione del titolare, i file originali delle immagini e una verifica di questi punti:
+
+- le descrizioni dei processi (fonderia, termoplastici, termoformatura) e i nomi dati ai lavori sono stati scritti per la bozza;
+- mancano, di proposito, contatti, dati societari e informativa privacy.
+
+## Avvio in locale
+
+Non c'è nulla da compilare. Basta un server statico, perché i moduli JavaScript non si caricano aprendo il file direttamente:
+
+```sh
+python3 -m http.server 8000
+```
+
+Poi apri <http://localhost:8000>.
+
+## Com'è fatto
+
+| Percorso | Contenuto |
+| --- | --- |
+| `index.html`, `css/style.css` | Pagina e stile |
+| `js/sdf.js` | Forma del volante e dello stampo, come funzioni di distanza |
+| `js/mesher.js`, `js/worker.js` | Calcolo dei triangoli nel browser, in un thread separato |
+| `js/stage.js` | Scena 3D, materiali, tagli e animazioni |
+| `js/main.js` | Scorrimento, trascinamento e controlli |
+| `vendor/three/` | Three.js 0.186.0, ridotto alle classi usate (licenza MIT) |
+| `assets/fonts/` | Archivo (licenza SIL OFL) |
+
+Il volante non è un file CAD: è un modello dimostrativo ispirato a un lavoro di Wooltech. Le cavità dello stampo si ottengono sottraendo il volante ai due blocchi. Non è un progetto di stampo reale.
+
+Comandi: trascina per ruotare. Con il visualizzatore selezionato, le frecce ruotano e `+`/`-` cambiano lo zoom. A schermo intero funzionano anche rotella e pizzico; `Esc` chiude.
+
+## Indicizzazione
+
+La pagina contiene `noindex, nofollow`. `robots.txt` lascia passare i motori di ricerca di proposito: se la scansione fosse vietata, non leggerebbero il `noindex` e potrebbero elencare comunque l'indirizzo. Su GitHub Pages, in una sottocartella come `/wool/`, `robots.txt` viene ignorato e conta solo il meta tag.
+
+`noindex` non rende privata la pagina: chi ha il link la vede, e il repository è pubblico.

@@ -1,0 +1,393 @@
+import * as THREE from '../vendor/three/three.js';
+
+const SCAN = 0x2417f2; // luce dello scanner: punti, reticolo, facce di sezione
+const SEAMS = [54, 84, 96, 126, 207, 333].map((d) => (d * Math.PI) / 180);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+const ease = (a, b, v) => { const t = Math.min(Math.max((v - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+
+// Dettagli diversi per schermi piccoli: stessa geometria, passo di griglia più largo.
+const jobs = (small) => [
+  { name: 'rim', part: 'rim', h: small ? 0.036 : 0.026 },
+  { name: 'plate', part: 'plate', h: small ? 0.034 : 0.024 },
+  { name: 'pad', part: 'pad', h: 0.018 },
+  { name: 'rimWire', part: 'rim', h: 0.075 },
+  { name: 'plateWire', part: 'plate', h: 0.07 },
+  { name: 'padWire', part: 'pad', h: 0.08 },
+  { name: 'mouldBack', part: 'mouldBack', h: small ? 0.046 : 0.04 },
+  { name: 'mouldFront', part: 'mouldFront', h: small ? 0.046 : 0.04 },
+];
+
+function studio(renderer) {
+  const s = new THREE.Scene();
+  s.background = new THREE.Color(0x4d4f54);
+  const light = (w, h, x, y, z, power) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(power, power, power), side: THREE.DoubleSide }));
+    m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m);
+  };
+  light(9, 3, 0, 8, 4, 20);
+  light(2, 8, -9, 2, 4, 13);
+  light(1.4, 7, 9, 1, 3, 9);
+  light(7, 1.2, 0, 3, -9, 12);
+  light(12, 12, 0, -9, 0, 0.12);
+  const pm = new THREE.PMREMGenerator(renderer);
+  const tex = pm.fromScene(s, 0.03).texture;
+  pm.dispose();
+  return tex;
+}
+
+function analysis(fragment) {
+  return new THREE.ShaderMaterial({
+    clipping: true,
+    vertexShader: `
+      #include <clipping_planes_pars_vertex>
+      varying vec3 vN; varying vec3 vO; varying vec3 vP;
+      void main() {
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vN = normalMatrix * normal; vO = normal; vP = mvPosition.xyz;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <clipping_planes_vertex>
+      }`,
+    fragmentShader: `
+      #include <clipping_planes_pars_fragment>
+      varying vec3 vN; varying vec3 vO; varying vec3 vP;
+      void main() {
+        #include <clipping_planes_fragment>
+        vec3 n = normalize(vN); vec3 v = normalize(-vP);
+        float lit = 0.62 + 0.38 * max(dot(n, normalize(vec3(-0.3, 0.7, 0.65))), 0.0);
+        ${fragment}
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+const zebra = () => analysis(`
+  vec3 r = reflect(-v, n);
+  float s = (atan(r.y, r.z + 1.6) + r.x * 0.12) * 6.0;
+  float w = fwidth(s);
+  float band = smoothstep(0.0, w * 1.5 + 0.001, abs(fract(s) - 0.5) * 2.0 - 0.5);
+  gl_FragColor = vec4(mix(vec3(0.012), vec3(0.88), band), 1.0);`);
+
+// Angolo di sformo rispetto alla direzione di apertura (asse Z del pezzo).
+const draft = () => analysis(`
+  float deg = degrees(asin(clamp(abs(normalize(vO).z), 0.0, 1.0)));
+  vec3 c = deg < 1.0 ? vec3(0.78, 0.035, 0.05) : deg < 5.0 ? vec3(0.42, 0.42, 0.44) : (vO.z > 0.0 ? vec3(0.93, 0.62, 0.12) : vec3(0.1, 0.27, 0.86));
+  gl_FragColor = vec4(c * lit, 1.0);`);
+
+function grain(material, scale, amount) {
+  material.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vObj; uniform mat3 normalMatrix;
+      float h3(vec3 p){ p = fract(p * vec3(.1031,.1030,.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+      float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+        return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
+                   mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 p = vObj * ${scale.toFixed(1)}; float e = .35, c = n3(p);
+        float fade = 1. - smoothstep(.25, .9, length(fwidth(p)));
+        vec3 g = vec3(n3(p+vec3(e,0,0))-c, n3(p+vec3(0,e,0))-c, n3(p+vec3(0,0,e))-c);
+        normal = normalize(normal - normalMatrix * g * ${amount.toFixed(2)} * fade); }`);
+  };
+  return material;
+}
+
+function geometry(m) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(m.position, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3));
+  g.setIndex(new THREE.BufferAttribute(m.index, 1));
+  g.computeBoundingSphere();
+  return g;
+}
+
+// Spigoli vivi dello stampo, senza i trattini residui della triangolazione
+function outline(g) {
+  const e = new THREE.EdgesGeometry(g, 42), p = e.getAttribute('position').array, keep = [];
+  for (let i = 0; i < p.length; i += 6) if (Math.hypot(p[i] - p[i + 3], p[i + 1] - p[i + 4], p[i + 2] - p[i + 5]) > 0.022) keep.push(...p.subarray(i, i + 6));
+  e.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
+  return e;
+}
+
+export class Stage {
+  constructor(canvas, { small, reduced }) {
+    this.canvas = canvas; this.small = small; this.reduced = reduced;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    r.localClippingEnabled = true;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 0.95;
+    this.scene = new THREE.Scene();
+    this.scene.environment = studio(r);
+    const key = new THREE.DirectionalLight(0xffffff, 1.6);
+    key.position.set(-3, 5, 6); this.scene.add(key);
+    this.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 80);
+
+    this.turn = new THREE.Group();   // rotazione complessiva
+    this.scene.add(this.turn);
+    this.user = new THREE.Quaternion();
+    this.spin = new THREE.Vector2();
+    this.base = new THREE.Quaternion();
+    this.q = new THREE.Quaternion();
+    this.view = { stage: 'hero', t: 0, mode: 'shaded', section: 0, explode: 0, zoom: 1, shift: [0, 0], fit: 1 };
+    this.now = { dist: 14, ox: 0, oy: 0, explode: 0, mould: 0, open: 1, wall: 1 };
+    this.planes = {}; // un piano di taglio per livello
+    for (const n of ['solid', 'points', 'wire']) this.planes[n] = new THREE.Plane(V(0, 1, 0), 99);
+    this.parts = {};
+    this.touched = false; this.intro = reduced ? 1 : 0; this.time = 0;
+    this.size = V(1, 1, 0);
+    this.build();
+  }
+
+  build() {
+    const a = [this.planes.solid], b = [this.planes.points], c = [this.planes.wire];
+    const std = (o) => new THREE.MeshStandardMaterial({ clippingPlanes: a, ...o });
+    this.mats = {
+      rim: grain(std({ color: 0x2b2c30, roughness: 0.4 }), 150, 0.22),
+      plate: std({ color: 0x3b3c40, roughness: 0.38, metalness: 0.45 }),
+      pad: grain(std({ color: 0x17181a, roughness: 0.5 }), 170, 0.16),
+      cap: new THREE.MeshBasicMaterial({ color: SCAN, side: THREE.BackSide, clippingPlanes: a, toneMapped: false }),
+      zebra: zebra(), draft: draft(),
+      wire: new THREE.LineBasicMaterial({ color: SCAN, transparent: true, opacity: 0.75, toneMapped: false }),
+      hidden: new THREE.MeshBasicMaterial({ color: 0xd3d4d5, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2, toneMapped: false }),
+      points: new THREE.PointsMaterial({ color: SCAN, size: this.small ? 0.02 : 0.016, clippingPlanes: b, toneMapped: false }),
+      ghost: new THREE.MeshStandardMaterial({ color: 0xb4b6b9, roughness: 0.9, envMapIntensity: 0.75 }),
+      mouldBack: new THREE.MeshStandardMaterial({ color: 0x9fb3a6, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+      mouldFront: new THREE.MeshStandardMaterial({ color: 0xa9c4b3, roughness: 0.4, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }),
+      edge: new THREE.LineBasicMaterial({ color: 0x23302a, transparent: true, opacity: 0.7 }),
+      thread: std({ color: 0xc4c7cd, roughness: 0.8 }),
+      name: new THREE.MeshBasicMaterial({ color: 0x9aa7ff, transparent: true, clippingPlanes: a, toneMapped: false }),
+    };
+    this.mats.zebra.clippingPlanes = this.mats.draft.clippingPlanes = a;
+    this.mats.wire.clippingPlanes = this.mats.hidden.clippingPlanes = c;
+
+    this.groups = {}; // un gruppo per pezzo, così l'esploso muove tutti i livelli insieme
+    for (const n of ['rim', 'plate', 'pad']) { this.groups[n] = new THREE.Group(); this.turn.add(this.groups[n]); }
+    this.layers = { solid: [], caps: [], wire: [], points: [] };
+    this.wall(); this.wordmark();
+  }
+
+  // Cuciture lungo le giunzioni del rivestimento
+  addStitches(g) {
+    const ray = new THREE.Raycaster(), probe = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    const spots = [], per = 30;
+    for (const a of SEAMS) for (let i = 0; i < per; i++) {
+      const f = (i / per) * Math.PI * 2, out = V(Math.cos(a), Math.sin(a), 0);
+      const dir = out.clone().multiplyScalar(Math.cos(f)).add(V(0, 0, Math.sin(f)));
+      ray.set(out.clone().multiplyScalar(1.69), dir); ray.far = 0.6;
+      const hit = ray.intersectObject(probe)[0];
+      if (hit) spots.push([hit.point, dir, V(-Math.sin(a), Math.cos(a), 0)]);
+    }
+    const im = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.006, 0.026, 3, 6), this.mats.thread, spots.length);
+    const m = new THREE.Matrix4(), x = V();
+    spots.forEach(([p, up, along], i) => {
+      x.crossVectors(along, up);
+      m.makeBasis(x.clone().multiplyScalar(-1), along, up).setPosition(p); // punti di traverso alla giunzione
+      im.setMatrixAt(i, m);
+    });
+    this.groups.rim.add(im); this.layers.solid.push(im);
+  }
+
+  // Nome sulla cover, scritto con il carattere del sito.
+  async wordmark() {
+    await document.fonts.load('700 100px Archivo').catch(() => {});
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 160;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.font = '700 128px Archivo, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('WOOLTECH', 512, 84, 1000);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    this.mats.name.map = tex;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.122), this.mats.name);
+    m.position.set(0, 0.17, 0.053);
+    this.groups.pad.add(m); this.layers.solid.push(m);
+  }
+
+  wall() {
+    const pts = [], z = -2.4, n = 9, s = 2.3;
+    for (let i = -n; i <= n; i++) pts.push(i * s, -n * s, z, i * s, n * s, z, -n * s, i * s, z, n * s, i * s, z);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    this.grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x85888d, transparent: true, opacity: 0.45 }));
+    this.wallGroup = new THREE.Group();
+    this.wallGroup.add(this.grid);
+    this.ghost = new THREE.Group();
+    this.ghost.scale.z = -1; this.ghost.position.z = -4.0;
+    this.wallGroup.add(this.ghost);
+    this.scene.add(this.wallGroup);
+  }
+
+  load() {
+    return new Promise((resolve, reject) => {
+      const list = jobs(this.small), worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+      let left = list.length;
+      worker.onerror = reject;
+      worker.onmessage = ({ data }) => {
+        this.receive(data);
+        if (data.name === 'pad') resolve();
+        if (--left === 0) worker.terminate();
+      };
+      worker.postMessage(list);
+    });
+  }
+
+  receive(m) {
+    const add = (group, obj, layer) => { group.add(obj); this.layers[layer].push(obj); };
+    if (m.name.startsWith('mould')) {
+      const mesh = new THREE.Mesh(geometry(m), this.mats[m.name]);
+      mesh.add(new THREE.LineSegments(outline(mesh.geometry), this.mats.edge));
+      this.parts[m.name] = mesh; mesh.visible = false; this.turn.add(mesh);
+    } else if (m.name.endsWith('Wire')) {
+      const n = m.name.slice(0, -4), solid = geometry(m), lines = new THREE.BufferGeometry();
+      lines.setAttribute('position', solid.getAttribute('position'));
+      lines.setIndex(new THREE.BufferAttribute(m.wire, 1));
+      add(this.groups[n], new THREE.LineSegments(lines, this.mats.wire), 'wire');
+      add(this.groups[n], new THREE.Mesh(solid, this.mats.hidden), 'wire');
+    } else {
+      const g = geometry(m), mesh = new THREE.Mesh(g, this.mats[m.name]);
+      mesh.userData.part = m.name;
+      add(this.groups[m.name], mesh, 'solid');
+      add(this.groups[m.name], new THREE.Mesh(g, this.mats.cap), 'caps');
+      const cloud = new THREE.BufferGeometry(), src = m.position, keep = [];
+      for (let i = 0; i < src.length; i += 3) if (Math.random() < 0.42) keep.push(...[0, 1, 2].map((k) => src[i + k] + (Math.random() - 0.5) * 0.016));
+      cloud.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
+      add(this.groups[m.name], new THREE.Points(cloud, this.mats.points), 'points');
+      this.ghost.add(new THREE.Mesh(g, this.mats.ghost));
+      if (m.name === 'rim') this.addStitches(g);
+    }
+  }
+
+  resize(w, h) {
+    this.size.set(w, h, 0);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.small ? 1.75 : 2));
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  drag(dx, dy) { this.touched = true; this.rotate(dx, dy); this.spin.set(dx, dy); }
+  rotate(dx, dy) {
+    const k = 0.0075, q = new THREE.Quaternion().setFromEuler(new THREE.Euler(dy * k, dx * k, 0));
+    this.user.premultiply(q).normalize();
+  }
+  look(name) {
+    const e = { fronte: [0, 0], retro: [0, Math.PI], lato: [0, -Math.PI / 2], tre: [-0.3, -0.62] }[name];
+    this.goal = new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0], e[1], 0)).multiply(this.base.clone().invert());
+    this.spin.set(0, 0); this.touched = true;
+  }
+
+  // Sposta il piano di taglio dalle coordinate del pezzo a quelle della scena.
+  cut(plane, nx, ny, nz, c) { plane.normal.set(nx, ny, nz); plane.constant = c; plane.applyMatrix4(this.turn.matrixWorld); }
+
+  frame(dt, dragging) {
+    const v = this.view, n = this.now, still = this.reduced;
+    this.time += dt;
+    const k = still ? 60 : 5;
+    const { stage, t } = v;
+
+    const pose = {
+      hero: [-0.16, -0.5, -0.05], scan: [-0.12, 0.42 - t * 0.5, 0], explode: [-0.28, -0.75 - t * 0.35, 0],
+      mould: [-0.42, -0.85 + t * 0.25, 0.04], inspect: [-0.3, -0.62, 0],
+    }[stage];
+    const sway = still || this.touched ? 0 : Math.sin(this.time * 0.5) * 0.09;
+    this.q.setFromEuler(new THREE.Euler(pose[0], pose[1] + sway, pose[2]));
+    this.base.slerp(this.q, 1 - Math.exp(-(still ? 60 : 4) * dt));
+
+    if (!dragging) {
+      if (this.goal) {
+        this.user.slerp(this.goal, 1 - Math.exp(-k * 1.4 * dt));
+        if (this.user.angleTo(this.goal) < 0.002) this.goal = null;
+      } else if (this.spin.lengthSq() > 0.01 && !still) {
+        this.rotate(this.spin.x, this.spin.y);
+        this.spin.multiplyScalar(Math.exp(-3.2 * dt));
+      }
+      if (stage !== 'inspect' && stage !== 'hero') this.user.slerp(new THREE.Quaternion(), 1 - Math.exp(-2.5 * dt));
+    } else this.goal = null;
+
+    this.intro = Math.min(1, this.intro + dt / 1.4);
+    this.turn.quaternion.copy(this.user).multiply(this.base);
+    if (this.intro < 1) this.turn.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), (1 - ease(0, 1, this.intro)) * -1.5));
+    this.turn.updateMatrixWorld(true);
+
+    // Inquadratura
+    const [w, h] = [this.size.x, this.size.y];
+    const span = { hero: 4.15, scan: 4.4, explode: 5, mould: 7.4, inspect: 4.9 }[stage] / v.fit;
+    const tan = Math.tan((this.camera.fov * Math.PI) / 360);
+    const room = Math.min(1, (w / h) * (1 - Math.abs(v.shift[0]) * 1.1));
+    n.dist = damp(n.dist, (span / (2 * tan * room)) / v.zoom, k, dt);
+    n.ox = damp(n.ox, v.shift[0] * w, k, dt); n.oy = damp(n.oy, v.shift[1] * h, k, dt);
+    this.camera.position.set(0, 0, n.dist);
+    this.camera.setViewOffset(w, h, -n.ox, -n.oy, w, h);
+
+    // Esploso
+    const ex = stage === 'explode' ? ease(0.05, 0.45, t) : stage === 'inspect' ? v.explode : 0;
+    n.explode = damp(n.explode, ex, k * 1.3, dt);
+    this.groups.pad.position.z = n.explode * 1.25;
+    this.groups.rim.position.z = 0;
+    this.groups.plate.position.z = n.explode * -1.1;
+
+    // Stampo: si chiude sul pezzo, poi si apre
+    const on = stage === 'mould' && this.parts.mouldBack && this.parts.mouldFront;
+    n.mould = damp(n.mould, on ? 1 : 0, k, dt);
+    n.open = damp(n.open, on ? 1 - ease(0.08, 0.36, t) + ease(0.52, 0.85, t) : 1.3, k * 1.6, dt);
+    for (const [name, dir] of [['mouldFront', 1.95], ['mouldBack', -1.55]]) {
+      const p = this.parts[name];
+      if (!p) continue;
+      p.visible = n.mould > 0.02;
+      p.position.z = dir * (n.open + (1 - n.mould) * 4);
+    }
+
+    this.paint(stage, t, v);
+
+    // Parete con riflesso: presente all'apertura e nell'ispezione
+    n.wall = damp(n.wall, stage === 'hero' || stage === 'inspect' ? 1 : 0, k, dt);
+    this.grid.material.opacity = 0.18 + 0.3 * n.wall;
+    this.wallGroup.quaternion.setFromEuler(new THREE.Euler(-0.1, -0.24, 0.05));
+    const plain = !v.section && n.explode < 0.02;
+    this.ghost.visible = n.wall > 0.5 && plain && !this.small && stage === 'hero';
+    this.ghost.quaternion.copy(this.turn.quaternion);
+    this.ghost.quaternion.x *= -1; this.ghost.quaternion.y *= -1;
+
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  // Decide quali livelli si vedono e dove passa il taglio
+  paint(stage, t, v) {
+    const L = this.layers;
+    const show = (l, on) => { for (const o of l) o.visible = on; };
+    let A = 'solid', B = null, y = 0;
+    if (stage === 'scan') {
+      const steps = [[0.04, 0.26, 'solid', 'points'], [0.34, 0.56, 'points', 'wire'], [0.64, 0.9, 'wire', 'solid']];
+      for (const [s, e, from, to] of steps) {
+        if (t < s) { A = from; B = null; break; }
+        if (t < e) { A = from; B = to; y = 2.05 - 4.1 * ((t - s) / (e - s)); break; }
+        A = to; B = null;
+      }
+    } else if (stage === 'inspect' && v.mode === 'wire') A = 'wire';
+
+    const active = new Set([A, B]);
+    show(L.solid, active.has('solid')); show(L.points, active.has('points')); show(L.wire, active.has('wire'));
+    for (const name in this.planes) {
+      const plane = this.planes[name], side = name === A ? -1 : 1; // sotto il taglio il livello che esce, sopra quello che entra
+      if (B && active.has(name)) this.cut(plane, 0, side, 0, -side * y);
+      else plane.set(V(0, 1, 0), 99);
+    }
+
+    const cutting = stage === 'inspect' && v.section > 0;
+    if (cutting) this.cut(this.planes.solid, -1, 0, 0, 2 - v.section * 2.0);
+    show(L.caps, active.has('solid') && (cutting || B !== null));
+
+    const special = stage === 'inspect' && this.mats[v.mode];
+    for (const o of L.solid) {
+      if (o.userData.part) o.material = special && v.mode !== 'wire' ? special : this.mats[o.userData.part];
+      else if (special && v.mode !== 'wire') o.visible = false;
+    }
+  }
+
+  // Posizione a schermo di un punto del pezzo, per le etichette HTML
+  project(part, x, y, z) {
+    const p = V(x, y, z); this.groups[part].localToWorld(p); p.project(this.camera);
+    return [((p.x + 1) / 2) * this.size.x, ((1 - p.y) / 2) * this.size.y];
+  }
+}
