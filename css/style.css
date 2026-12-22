@@ -82,7 +82,7 @@ main { position: relative; z-index: 1; pointer-events: none; }
 
 .step { min-height: 240vh; padding: 45vh var(--gutter) 20vh; }
 .step.long { min-height: 360vh; }
-.step[data-stage=mould] { min-height: 460vh; }
+.step[data-stage=mould] { min-height: 320vh; }
 .step .copy { position: sticky; top: 50vh; transform: translateY(-50%); width: min(36vw, 520px); padding-block: 40px; }
 .step .copy > p { margin-top: 20px; max-width: 46ch; }
 .phase { list-style: none; display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 8px 22px; margin-top: 30px; font-weight: 600; font-size: 16px; color: #74777c; }
@@ -202,6 +202,7 @@ footer .wide { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px 48px; 
   .step .copy { top: auto; bottom: 0; transform: none; position: sticky; top: 60svh; padding-block: 0 24px; }
   .step .copy > p { margin-top: 12px; font-size: 16px; line-height: 1.45; }
   .step h2 { font-size: 28px; }
+  .step[data-stage=mould] { min-height: 230vh; }
   .phase { gap: 6px 14px; font-size: 14px; margin-top: 16px; }
   .trio article, .two, footer .wide { grid-template-columns: minmax(0, 1fr); }
   .trio article:nth-child(2) svg { order: 0; }

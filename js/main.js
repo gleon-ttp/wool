@@ -29,6 +29,7 @@ async function start() {
   const view = stage.view;
   const sections = [...document.querySelectorAll('[data-stage]')];
   const phases = [...document.querySelectorAll('#fasi li')];
+  const copies = [...document.querySelectorAll('.step .copy')];
   const tools = $('.tools');
   const tags = $('#etichette'), tagList = [...tags.children];
   const anchors = [['pad', 0, -0.62, 0.05], ['rim', 0.15, 1.75, 0], ['plate', 0.35, -0.62, -0.1]];
@@ -173,6 +174,9 @@ async function start() {
 
   function overlay() {
     const { stage: name, t } = view;
+    // Su schermi stretti il testo che esce verso l'alto svanisce prima di coprire il modello
+    const narrow = innerWidth <= 860;
+    for (const el of copies) el.style.opacity = narrow ? clamp((el.getBoundingClientRect().top / innerHeight - 0.42) / 0.12, 0, 1) : '';
     const f = t < 0.62 ? 0 : t < 0.85 ? 1 : 2;
     phases.forEach((li, i) => li.classList.toggle('on', i === f));
     const on = name === 'explode' && stage.now.explode > 0.6;

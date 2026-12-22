@@ -9,7 +9,8 @@ export function startMeshing(small) {
       { name: 'rimWire', part: 'rim', h: 0.075 },
       { name: 'plateWire', part: 'plate', h: 0.07 },
       { name: 'padWire', part: 'pad', h: 0.08 },
-      { name: 'mouldFront', part: 'mouldFront', h: 0.03, edges: true },
+      { name: 'mouldBack', part: 'mouldBack', h: 0.05, edges: true }, // bozza leggera, poi sostituita da quella fine
+      { name: 'mouldFront', part: 'mouldFront', h: small ? 0.04 : 0.03, edges: true },
     ],
     [{ name: 'mouldBack', part: 'mouldBack', h: small ? 0.025 : 0.022, edges: true }], // il lato con la cavità in vista
   ];

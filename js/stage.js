@@ -249,6 +249,8 @@ export class Stage {
     if (m.name.startsWith('mould')) {
       const mesh = new THREE.Mesh(geometry(m), this.mould.mats.steel);
       mesh.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(m.edges, 3)), this.mould.mats.edge));
+      const draft = this.parts[m.name];
+      if (draft) { draft.removeFromParent(); draft.geometry.dispose(); draft.children[0].geometry.dispose(); }
       this.parts[m.name] = mesh; this.mould[m.name === 'mouldBack' ? 'back' : 'front'].add(mesh);
     } else if (m.name.endsWith('Wire')) {
       const n = m.name.slice(0, -4), solid = geometry(m), lines = new THREE.BufferGeometry();
@@ -430,7 +432,7 @@ export class Stage {
     n.explode = damp(n.explode, ex, k * 1.3, dt);
     // Stampo: si chiude sul pezzo, si riapre con il pezzo nel lato mobile, poi gli estrattori lo spingono fuori
     const M = this.mould, on = stage === 'mould' && this.parts.mouldBack && this.parts.mouldFront;
-    const shut = 1 - ease(0.06, 0.32, t), open = ease(0.42, 0.68, t), push = ease(0.71, 0.81, t), out = ease(0.83, 0.95, t);
+    const shut = 1 - ease(0, 0.3, t), open = ease(0.36, 0.64, t), push = ease(0.67, 0.79, t), out = ease(0.8, 0.93, t);
     const go = (name, to) => { n[name] = damp(n[name], to, k * 0.8, dt); };
     n.mould = damp(n.mould, on ? 1 : 0, k, dt);
     go('front', on ? 2.5 * shut + 2.95 * open : 3); go('back', on ? -1.5 * (shut + open) : -2);
