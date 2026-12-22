@@ -148,7 +148,7 @@ export class Stage {
     for (const n of ['solid', 'points', 'wire']) this.planes[n] = new THREE.Plane(V(0, 1, 0), 99);
     this.parts = {};
     this.touched = false; this.time = 0; this.fresh = true;
-    this.rest = 0; this.pace = 16; this.count = 0; this.quality = 1;
+    this.rest = 0; this.pace = 16; this.count = 0; this.quality = 1; this.idle = 16; this.slow = 0;
     this.fly = { join: { value: 1 }, clock: { value: 0 } };
     this.size = V(1, 1, 0);
     this.build();
@@ -262,7 +262,7 @@ export class Stage {
       mesh.userData.part = m.name;
       add(this.groups[m.name], mesh, 'solid');
       add(this.groups[m.name], new THREE.Mesh(g, this.mats.cap), 'caps');
-      const share = m.name === 'rim' ? 0.4 : 0.2; // la corona ha una mesh più rada
+      const share = { rim: 17000, plate: 8300, pad: 2000 }[m.name] / (m.position.length / 3); // densità dei punti indipendente dalla mesh
       const cloud = new THREE.BufferGeometry(), src = m.position, keep = [];
       for (let i = 0; i < src.length; i += 3) if (Math.random() < share) keep.push(...[0, 1, 2].map((k) => src[i + k] + (Math.random() - 0.5) * 0.016));
       cloud.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
@@ -284,8 +284,8 @@ export class Stage {
 
   resize(w, h) {
     this.size.set(w, h, 0);
-    this.ratio = Math.min(devicePixelRatio, 2); // in movimento
-    this.sharp = Math.min(devicePixelRatio, 3); // da fermo, nell'ispezione
+    this.ratio = Math.min(Math.max(devicePixelRatio, 1.5), 2.5); // in movimento
+    this.sharp = Math.min(Math.max(devicePixelRatio, 2), 3); // a scena ferma, anche oltre i pixel dello schermo
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -328,13 +328,15 @@ export class Stage {
     }
     const side = V(0, 0, 1).applyQuaternion(g.frame).z < 0 ? -1 : 1;
     const match = (g.bend * side) / (g.swept || 1); // in un cerchio attorno al centro il dito curva quanto l'angolo percorso
-    if (!g.steer && g.path < radius * 2 && Math.abs(g.bend) > 0.5 && Math.abs(g.swept) > 0.5 && match > 0.5 && match < 1.9) {
+    if (!g.steer && this.view.stage !== 'mould' && g.path < radius * 2 && Math.abs(g.bend) > 0.5 && Math.abs(g.swept) > 0.5 && match > 0.5 && match < 1.9) {
       g.steer = true;
       g.off = g.frame.clone().multiply(QZ(g.swept)).invert().multiply(this.turn.quaternion); // inclinazione presa nel frattempo, da riassorbire
       this.spin.set(0, 0, 0);
     }
-    const k = 1.3 / radius;
-    const move = g.steer ? V(0, 0, turned) : V(dy * k, dx * k, 0);
+    // Lo stampo è molto più grande del volante: gira poco, e solo di lato, così scorrendo resta fermo
+    const mould = this.view.stage === 'mould';
+    const k = (mould ? 0.4 : 1.3) / radius;
+    const move = g.steer ? V(0, 0, turned) : V(mould ? 0 : dy * k, dx * k, 0);
     if (!g.steer) this.rotate(move);
     this.spin.lerp(move.multiplyScalar(1000 / Math.max(ms, 8)).clampLength(0, 4.5), Math.min(1, ms / 50));
   }
@@ -352,7 +354,12 @@ export class Stage {
     this.rest = moving ? 0 : this.rest + ms;
     if (moving && ms < 200) {
       this.pace += (ms - this.pace) * 0.12;
-      if (++this.count > 14 && this.pace > 21 && this.quality > 0.8) { this.quality -= 0.125; this.count = 0; this.pace = 16; }
+      if (++this.count > 14 && this.pace > 21 && this.quality > 0.65) { this.quality -= 0.125; this.count = 0; this.pace = 16; }
+    }
+    // Se anche a scena ferma i fotogrammi arrivano lenti, la definizione massima scende un poco
+    if (!moving && this.rest > 400 && ms < 200) {
+      this.idle += (ms - this.idle) * 0.1;
+      if (++this.slow > 20 && this.idle > 26 && this.sharp > this.ratio) { this.sharp = Math.max(this.ratio, this.sharp - 0.5); this.slow = 0; this.idle = 16; }
     }
     const want = this.rest > 180 ? this.sharp : Math.max(this.ratio * this.quality, 1);
     if (Math.abs(want - this.renderer.getPixelRatio()) > 0.01) this.renderer.setPixelRatio(want);
@@ -423,8 +430,8 @@ export class Stage {
     n.explode = damp(n.explode, ex, k * 1.3, dt);
     // Stampo: si chiude sul pezzo, si riapre con il pezzo nel lato mobile, poi gli estrattori lo spingono fuori
     const M = this.mould, on = stage === 'mould' && this.parts.mouldBack && this.parts.mouldFront;
-    const shut = 1 - ease(0.06, 0.34, t), open = ease(0.46, 0.7, t), push = ease(0.72, 0.82, t), out = ease(0.84, 0.97, t);
-    const go = (name, to) => { n[name] = damp(n[name], to, k * 1.6, dt); };
+    const shut = 1 - ease(0.06, 0.32, t), open = ease(0.42, 0.68, t), push = ease(0.71, 0.81, t), out = ease(0.83, 0.95, t);
+    const go = (name, to) => { n[name] = damp(n[name], to, k * 0.8, dt); };
     n.mould = damp(n.mould, on ? 1 : 0, k, dt);
     go('front', on ? 2.5 * shut + 2.95 * open : 3); go('back', on ? -1.5 * (shut + open) : -2);
     go('eject', on ? 0.42 * push * (1 - out) : 0);

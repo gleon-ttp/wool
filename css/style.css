@@ -41,6 +41,8 @@ button, input { font: inherit; color: inherit; }
 .notice p { max-width: none; }
 .notice strong { font-weight: 600; color: #fff; }
 
+html, body { touch-action: manipulation; } /* niente zoom con il doppio tocco */
+.inspect, .inspect * { touch-action: pan-x pan-y; } /* nell'ispezione neanche con il pizzico */
 #scena { position: fixed; inset: var(--notice) 0 0; width: 100%; height: calc(100% - var(--notice)); z-index: 0; touch-action: pan-y; cursor: grab; opacity: 0; transition: opacity .35s; }
 #scena, .surface, .hold { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #scena.ready { opacity: 1; }
@@ -80,6 +82,7 @@ main { position: relative; z-index: 1; pointer-events: none; }
 
 .step { min-height: 240vh; padding: 45vh var(--gutter) 20vh; }
 .step.long { min-height: 360vh; }
+.step[data-stage=mould] { min-height: 460vh; }
 .step .copy { position: sticky; top: 50vh; transform: translateY(-50%); width: min(36vw, 520px); padding-block: 40px; }
 .step .copy > p { margin-top: 20px; max-width: 46ch; }
 .phase { list-style: none; display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 8px 22px; margin-top: 30px; font-weight: 600; font-size: 16px; color: #74777c; }
@@ -146,6 +149,7 @@ main { position: relative; z-index: 1; pointer-events: none; }
 
 /* Ispezione a schermo intero */
 .full { overflow: hidden; }
+.full .inspect, .full .inspect :not(input) { touch-action: none; }
 .full .inspect { position: fixed; inset: 0; z-index: 30; height: auto; min-height: 0; }
 .full .surface { inset: 0; touch-action: none; }
 .full .head p, .full .top { display: none; }

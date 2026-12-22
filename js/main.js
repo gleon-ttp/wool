@@ -42,6 +42,7 @@ async function start() {
     if (el !== canvas) el.addEventListener('touchmove', (e) => { if (e.cancelable && getComputedStyle(el).touchAction === 'none') e.preventDefault(); }, { passive: false });
     const at = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     el.addEventListener('pointerdown', (e) => {
+      if (e.button) return; // con il mouse si ruota solo tenendo premuto il tasto principale
       pointers.set(e.pointerId, [e.clientX, e.clientY]);
       el.setPointerCapture(e.pointerId);
       pinch = 0; lastMove = e.timeStamp;
@@ -77,6 +78,20 @@ async function start() {
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
   }
+
+  // Nell'ispezione la pagina non si ingrandisce: il doppio tocco e il pizzico agiscono solo sul volante.
+  // Safari non sempre rispetta touch-action, quindi si bloccano anche i gesti.
+  const inspect = $('#ispezione');
+  let lastTouch = 0, lastSpot = [0, 0];
+  for (const type of ['gesturestart', 'gesturechange', 'dblclick']) inspect.addEventListener(type, (e) => e.preventDefault());
+  inspect.addEventListener('touchstart', (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
+  inspect.addEventListener('touchend', (e) => {
+    const p = e.changedTouches[0], twice = e.timeStamp - lastTouch < 400 && Math.hypot(p.clientX - lastSpot[0], p.clientY - lastSpot[1]) < 40;
+    lastTouch = e.timeStamp; lastSpot = [p.clientX, p.clientY];
+    if (!twice || !e.cancelable || e.target.closest('input')) return;
+    e.preventDefault();
+    e.target.closest('button, label')?.click(); // il secondo tocco su un comando vale comunque
+  }, { passive: false });
 
   // --- controlli dell'ispezione
   const zoom = (k) => { view.zoom = clamp(view.zoom * k, 0.6, 4); };
@@ -176,12 +191,14 @@ async function start() {
   resize();
   await stage.load(source);
   read();
-  let before = performance.now();
+  let before = performance.now(), lastMark = '', changed = 0;
   stage.renderer.setAnimationLoop((now) => {
     const ms = Math.max(now - before, 1), dt = Math.min(ms / 1000, 0.05), dragging = pointers.size > 0;
     before = now;
     if (!read()) return;
-    stage.adapt(ms, dragging || view.stage !== 'inspect' || stage.goal || stage.spin.lengthSq() > 0.01);
+    const mark = `${scrollY} ${view.section} ${view.explode} ${view.zoom}`;
+    if (mark !== lastMark) { lastMark = mark; changed = now; }
+    stage.adapt(ms, dragging || now - changed < 500 || stage.goal || stage.spin.lengthSq() > 0.01);
     stage.frame(dt, dragging);
     if (!canvas.classList.contains('ready')) { canvas.classList.add('ready'); document.body.classList.add('live'); }
     overlay();
