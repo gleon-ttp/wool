@@ -1,5 +1,5 @@
-import { startMeshing } from './source.js?v=8864a64a';
-import { OBJECTS } from './objects.js?v=8864a64a';
+import { startMeshing } from './source.js?v=9d52591f';
+import { OBJECTS } from './objects.js?v=9d52591f';
 
 const $ = (s) => document.querySelector(s);
 const small = matchMedia('(max-width: 860px)').matches;
@@ -28,7 +28,7 @@ start().catch((err) => {
 
 async function start() {
   if (broken) throw broken;
-  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=8864a64a'), import('./intro.js?v=8864a64a')]);
+  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=9d52591f'), import('./intro.js?v=9d52591f')]);
   const stage = new Stage(canvas, { small, reduced });
   const view = stage.view;
   const sections = [...document.querySelectorAll('[data-stage]')];
@@ -447,6 +447,9 @@ function requests() {
     for (const { isIntersecting, target } of list) if (isIntersecting) { ask.textContent = target.dataset.ask; topic = target.dataset.topic; }
   }, { rootMargin: '-50% 0px -50% 0px' }); // conta la sezione a metà schermo
   document.querySelectorAll('[data-ask]').forEach((s) => seen.observe(s));
+  // Sulla sezione scura il pulsante diventa chiaro, quando ci passa sopra
+  const dark = $('.processes'), tint = () => { const r = dark.getBoundingClientRect(), b = ask.getBoundingClientRect(), y = b.top + b.height / 2; ask.classList.toggle('light', r.top < y && r.bottom > y); };
+  addEventListener('scroll', tint, { passive: true }); addEventListener('resize', tint);
   ask.hidden = false;
   document.querySelectorAll('[data-form]').forEach((b) => b.addEventListener('click', () => {
     form.hidden = false; sent.hidden = true;

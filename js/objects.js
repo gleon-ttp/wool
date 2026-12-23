@@ -22,9 +22,9 @@ export const OBJECTS = {
     text: {
       canvas: 'Modello 3D di un volante a tre razze, ruotabile',
       hint: 'Trascina il volante per ruotarlo',
-      title: 'Mettici le mani',
-      help: 'Giralo, taglialo, smontalo. Zebra mostra se le superfici scorrono bene, Sformo se il pezzo uscirebbe dallo stampo. Un cerchio con il dito lo fa sterzare, due tocchi lo raddrizzano.',
-      mould: 'Prendi un blocco e togli la forma del pezzo: quello spazio è lo stampo. Da lì si decide dove si apre, come si raffredda e come il pezzo esce intero.',
+      title: 'Esplora il modello 3D',
+      help: 'Ruotalo, sezionalo e guardalo smontato. Zebra controlla la continuità delle superfici, Sformo indica se il pezzo esce dallo stampo. Un doppio tocco lo raddrizza.',
+      mould: 'Dalla forma del pezzo ricaviamo le due metà dello stampo. In questa fase si definiscono apertura, sformi e raffreddamento.',
     },
   },
   razze: {
@@ -40,9 +40,9 @@ export const OBJECTS = {
     text: {
       canvas: 'Modello 3D di un volante con tre coppie di razze metalliche, ruotabile',
       hint: 'Trascina il volante per ruotarlo',
-      title: 'Mettici le mani',
-      help: 'Giralo, taglialo, smontalo. Zebra mostra se le superfici scorrono bene, Sformo se il pezzo uscirebbe dallo stampo. Un cerchio con il dito lo fa sterzare, due tocchi lo raddrizzano.',
-      mould: 'Prendi un blocco e togli la forma del pezzo: quello spazio è lo stampo. Da lì si decide dove si apre, come si raffredda e come il pezzo esce intero.',
+      title: 'Esplora il modello 3D',
+      help: 'Ruotalo, sezionalo e guardalo smontato. Zebra controlla la continuità delle superfici, Sformo indica se il pezzo esce dallo stampo. Un doppio tocco lo raddrizza.',
+      mould: 'Dalla forma del pezzo ricaviamo le due metà dello stampo. In questa fase si definiscono apertura, sformi e raffreddamento.',
     },
   },
   sedile: {
@@ -60,9 +60,9 @@ export const OBJECTS = {
     text: {
       canvas: 'Modello 3D della schiuma di un sedile da corsa, senza rivestimento, ruotabile',
       hint: 'Trascina lo schiumato per ruotarlo',
-      title: 'Mettici le mani',
-      help: 'Gira la schiuma, tagliala, smontala. Sezione mostra gli spessori, Sformo se il pezzo uscirebbe dallo stampo. Due tocchi la raddrizzano.',
-      mould: 'La schiuma cresce e occupa ogni spazio: schienale e poggiatesta sopra, seduta sotto. Da lì si decide dove lo stampo si apre, dove sfiata l’aria e come il pezzo esce intero.',
+      title: 'Esplora il modello 3D',
+      help: 'Ruotalo, sezionalo e guardalo smontato. Sezione mostra gli spessori della schiuma, Sformo indica se il pezzo esce dallo stampo. Un doppio tocco lo raddrizza.',
+      mould: 'La schiuma riempie le cavità di schienale, poggiatesta e seduta. In questa fase si definiscono apertura, sformi e sfiati.',
     },
   },
 };
