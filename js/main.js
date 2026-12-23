@@ -43,7 +43,7 @@ async function start() {
   const tags = $('#etichette');
 
   // --- apertura e scelta dell'oggetto
-  // 'intro': la matita scrive il nome · 'choose': i tre oggetti · 'site': la pagina con l'oggetto scelto
+  // 'intro': la scritta in 3D · 'choose': i tre oggetti · 'site': la pagina con l'oggetto scelto
   let mode = 'site', intro = null, anchors = [];
   const chooser = $('#scelta'), swing = $('#giostra'), ids = Object.keys(OBJECTS);
   // rot e target in passi: 0, 1, 2… mettono davanti il primo, il secondo, il terzo oggetto
@@ -71,7 +71,7 @@ async function start() {
     dress(id);
     stage.select(id);
     mode = 'site';
-    root.classList.remove('choosing', 'opening', 'landing');
+    root.classList.remove('choosing', 'opening');
     chooser.hidden = true;
     hint.classList.remove('off');
     resetInspection();
@@ -125,7 +125,7 @@ async function start() {
   swing.addEventListener('pointerup', release); swing.addEventListener('pointercancel', release);
   chooser.addEventListener('wheel', (e) => {
     e.preventDefault();
-    if (e.ctrlKey || intro) return;
+    if (e.ctrlKey) return;
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { if (Math.abs(e.deltaX) > 12 && e.timeStamp - turned > 550) { turned = e.timeStamp; step(Math.sign(e.deltaX)); } return; }
     wheel = Math.max(wheel + e.deltaY, 0);
     if (wheel <= 60) return;
@@ -138,7 +138,7 @@ async function start() {
   function spinRing(dt) {
     const r = swing.getBoundingClientRect(), c = canvas.getBoundingClientRect();
     Object.assign(ring, { x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top, w: r.width, h: r.height });
-    if (ring.auto && !intro) { // da sola: una sosta davanti a ogni oggetto, poi un giro lento
+    if (ring.auto) { // da sola: una sosta davanti a ogni oggetto, poi un giro lento
       ring.wait += dt;
       if (ring.wait > 4.2) { ring.wait = 0; ring.target++; }
     }
@@ -154,7 +154,7 @@ async function start() {
       $('#nome-oggetto').textContent = o.label; $('#nota-oggetto').textContent = o.note;
     }
     // L'oggetto fermo davanti comincia a prepararsi alla massima definizione
-    if (!intro && !swipe && Math.abs(ring.rot - ring.target) < 0.02 && Object.values(stage.models).every((o) => o.ready)) source.request(shown);
+    if (!swipe && Math.abs(ring.rot - ring.target) < 0.02 && Object.values(stage.models).every((o) => o.ready)) source.request(shown);
   }
 
   $('#cambia').onclick = () => { if (root.classList.contains('full')) setFull(false); resetInspection(); choose(true); };
@@ -320,11 +320,7 @@ async function start() {
 
   const resize = () => {
     stage.resize(canvas.clientWidth, canvas.clientHeight);
-    if (intro) {
-      const n = $('.name').getBoundingClientRect(), c = canvas.getBoundingClientRect();
-      intro.logo = { x: n.left - c.left, y: n.top + n.height / 2 - 8.5 - c.top, w: n.width, h: 17 };
-      intro.resize(canvas.clientWidth, canvas.clientHeight);
-    }
+    intro?.resize(canvas.clientWidth, canvas.clientHeight);
     measure();
   };
   addEventListener('resize', resize);
@@ -336,7 +332,15 @@ async function start() {
     addEventListener('keydown', (e) => { if (intro && ['Escape', 'Enter', ' '].includes(e.key)) { e.preventDefault(); intro.skip(); } });
     canvas.addEventListener('pointerdown', () => intro?.skip());
     if (reduced) { choose(false); spinRing(0); }
-    else { mode = 'intro'; root.classList.add('landing'); view.stage = 'choose'; intro = new Intro(stage.renderer, stage.scene.environment); }
+    else { mode = 'intro'; root.classList.add('landing'); view.stage = 'choose'; intro = new Intro(stage.renderer, stage.scene.environment);
+      // Dove si ricompone il nome: inizio, linea di base e corpo del testo vero
+      const name = $('.name'), text = document.createRange();
+      text.selectNodeContents(name);
+      intro.place = () => {
+        const q = text.getBoundingClientRect(), c = canvas.getBoundingClientRect(), size = parseFloat(getComputedStyle(name).fontSize);
+        return { x: q.left - c.left, y: (q.top + q.bottom) / 2 + (0.878 - 0.544) * size - c.top, size };
+      };
+    }
   } else {
     let id = null;
     try { id = sessionStorage.getItem('oggetto'); } catch { /* memoria non disponibile */ }
@@ -350,7 +354,7 @@ async function start() {
     const ms = Math.max(now - before, 1), dt = Math.min(ms / 1000, 0.05), dragging = pointers.size > 0;
     before = now;
     if (mode === 'intro' || intro) {
-      // I materiali degli oggetti si preparano mentre la matita scrive, così la scelta parte senza scatti
+      // I materiali degli oggetti si preparano mentre ci si avvicina alla scritta, così la scelta parte senza scatti
       if (!warm && Object.values(stage.models).every((o) => o.ready)) { warm = true; stage.renderer.compileAsync(stage.scene, stage.camera).catch(() => {}); }
       if (intro.leaving && mode === 'intro') choose(false);
     }
@@ -372,7 +376,8 @@ async function start() {
       intro.frame(Math.min(ms / 1000, 0.12)); // tempo reale anche sui telefoni lenti
       stage.renderer.autoClear = true;
       if (intro.landed) root.classList.remove('landing');
-      if (intro.done) { intro.dispose(); intro = null; }
+      if (intro.done || (mode === 'site' && scrollY > 4)) {
+        root.classList.remove('landing'); intro.dispose(); intro = null; }
     }
     if (!canvas.classList.contains('ready') && (mode !== 'site' || stage.model.ready)) { canvas.classList.add('ready'); document.body.classList.add('live'); }
   });

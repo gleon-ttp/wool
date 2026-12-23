@@ -37,7 +37,7 @@ Poi apri <http://localhost:8000>.
 | `js/objects.js` | I tre oggetti: pezzi, posizioni e testi |
 | `js/sdf.js`, `js/shapes.js` | Forme dei tre oggetti e cavità degli stampi, come funzioni di distanza |
 | `js/shade.js` | Ombre di contatto dei materiali |
-| `js/intro.js` | Apertura: la matita che scrive il nome e l'esplosione |
+| `js/intro.js` | Apertura: il nome in 3D che si sbriciola e si ricompone (contorni di Archivo, licenza OFL) |
 | `js/mould.js` | Portastampo: piastre, colonne, estrattori, raccordi |
 | `js/source.js`, `js/worker.js`, `js/mesher.js` | Calcolo dei triangoli nel browser, su tre thread separati |
 | `js/stage.js` | Scena 3D, materiali, tagli e animazioni |
@@ -45,7 +45,7 @@ Poi apri <http://localhost:8000>.
 | `vendor/three/` | Three.js 0.186.0, ridotto alle classi usate (licenza MIT) |
 | `assets/fonts/` | Archivo (licenza SIL OFL) |
 
-All'apertura una matita scrive il nome, che esplode verso chi guarda e si ricompone in testata. Poi si gira una giostra di tre oggetti e si sceglie quello davanti: volante sportivo, volante a razze doppie o schiuma di un sedile da corsa. Il resto della pagina usa l'oggetto scelto. Chi arriva con un link a una sezione (per esempio `#ispezione`) salta l'apertura.
+All'apertura ci si avvicina al nome in 3D, che si sbriciola in puntini; compare la scelta e i puntini si ricompongono in testata. Si gira una giostra di tre oggetti e si sceglie quello davanti: volante sportivo, volante a razze doppie o schiuma di un sedile da corsa. Il resto della pagina usa l'oggetto scelto. Chi arriva con un link a una sezione (per esempio `#ispezione`) salta l'apertura.
 
 Non sono file CAD ma modelli dimostrativi. I volanti sono ispirati a lavori di Wooltech; lo schiumato riprende la tipologia dei sedili da corsa, senza copiare un modello o un marchio. Le cavità degli stampi si ottengono sottraendo il pezzo ai due blocchi. Non sono progetti di stampo reali.
 

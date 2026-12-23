@@ -57,7 +57,7 @@ main, nav { animation: arrive .7s both; }
 @keyframes arrive { from { opacity: 0; } }
 .jump { position: fixed; z-index: 6; right: var(--gutter); bottom: max(22px, env(safe-area-inset-bottom)); padding: 12px 18px; border: 0; border-radius: 6px; background: rgb(255 255 255 / .55); font-weight: 600; cursor: pointer; }
 html:not(.opening) .jump { display: none; }
-.chooser { position: fixed; z-index: 4; inset: var(--notice) 0 0; display: flex; flex-direction: column; align-items: center; padding: clamp(66px, 9vh, 92px) 0 max(clamp(18px, 4vh, 40px), env(safe-area-inset-bottom)); animation: arrive .6s both; user-select: none; -webkit-user-select: none; }
+.chooser { position: fixed; z-index: 4; inset: var(--notice) 0 0; display: flex; flex-direction: column; align-items: center; padding: clamp(66px, 9vh, 92px) 0 max(clamp(18px, 4vh, 40px), env(safe-area-inset-bottom)); animation: arrive .7s .3s both; user-select: none; -webkit-user-select: none; }
 .chooser[hidden] { display: none; }
 .chooser h2 { padding-inline: var(--gutter); text-align: center; }
 .chooser h2:focus, h1:focus { outline: none; }
@@ -75,7 +75,6 @@ html:not(.opening) .jump { display: none; }
 .choosing .name { visibility: visible; pointer-events: none; }
 .name { transition: opacity .25s; }
 .landing .name { opacity: 0; }
-.landing .chooser { animation: none; opacity: 0; pointer-events: none; }
 
 .top {
   position: absolute; z-index: 5; left: 0; right: 0; padding: 22px var(--gutter); display: flex;
