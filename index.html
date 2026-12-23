@@ -53,8 +53,11 @@
         <h2>Dal prototipo al modello matematico</h2>
         <p>Il reverse engineering parte da un oggetto che esiste già. La forma viene rilevata come nuvola di punti, ricostruita come reticolo e infine come superfici modificabili.</p>
         <ol class="phase" id="fasi" aria-label="Fasi della ricostruzione">
-          <li>Punti</li><li>Reticolo</li><li>Superfici</li>
+          <li><button type="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="dots" d="M24 5a19 19 0 1 0 .1 0M24 9.5a14.500 14.500 0 1 0 .1 0M28.9 23.1L39.8 21.2M19.1 23.1L8.2 21.2M24.0 29.0L24.0 40.0"/></svg><span><strong>Punti</strong><small>La forma rilevata dallo scanner</small></span></button></li>
+          <li><button type="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3a21 21 0 1 0 .1 0M24 6.500a17.500 17.500 0 1 0 .1 0M24 10a14 14 0 1 0 .1 0M24 19a5 5 0 1 0 .1 0M38.0 24.0L45.0 24.0M37.2 19.2L43.7 16.8M34.7 15.0L40.1 10.5M31.0 11.9L34.5 5.8M26.4 10.2L27.6 3.3M21.6 10.2L20.4 3.3M17.0 11.9L13.5 5.8M13.3 15.0L7.9 10.5M10.8 19.2L4.3 16.8M10.0 24.0L3.0 24.0M10.8 28.8L4.3 31.2M13.3 33.0L7.9 37.5M17.0 36.1L13.5 42.2M21.6 37.8L20.4 44.7M26.4 37.8L27.6 44.7M31.0 36.1L34.5 42.2M34.7 33.0L40.1 37.5M37.2 28.8L43.7 31.2M28.9 23.1L39.8 21.2M19.1 23.1L8.2 21.2M24.0 29.0L24.0 40.0"/></svg><span><strong>Reticolo</strong><small>I punti uniti in una rete</small></span></button></li>
+          <li><button type="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="full-line" d="M24 6.500a17.500 17.500 0 1 0 .1 0M28.9 23.1L39.8 21.2M19.1 23.1L8.2 21.2M24.0 29.0L24.0 40.0"/><circle class="hub" cx="24" cy="24" r="6"/></svg><span><strong>Superfici</strong><small>Il modello che si può modificare</small></span></button></li>
         </ol>
+        <p class="onward" id="avanti" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></svg>Continua a scorrere</p>
       </div>
     </section>
     <section class="step" data-stage="explode">

@@ -30,6 +30,12 @@ async function start() {
   const sections = [...document.querySelectorAll('[data-stage]')];
   const phases = [...document.querySelectorAll('#fasi li')];
   const copies = [...document.querySelectorAll('.step .copy')];
+  const onward = $('#avanti');
+  // Toccando una fase la pagina scorre fino a lì
+  phases.forEach((li, i) => { li.firstElementChild.onclick = () => {
+    const r = $('[data-stage=scan]').getBoundingClientRect(), h = innerHeight;
+    scrollTo({ top: scrollY + r.top - h * 0.55 + (r.height - h * 0.45) * [0.5, 0.735, 0.97][i], behavior: reduced ? 'auto' : 'smooth' });
+  }; });
   const tools = $('.tools');
   const tags = $('#etichette'), tagList = [...tags.children];
   const anchors = [['pad', 0, -0.62, 0.05], ['rim', 0.15, 1.75, 0], ['plate', 0.35, -0.62, -0.1]];
@@ -167,7 +173,7 @@ async function start() {
     view.stage = name;
     view.shift = narrow ? [0, name === 'inspect' ? (gap[0] + gap[1]) / 2 / (h - 56) - 0.5 : name === 'hero' ? (0.28 * h + 3) / (h - 56) - 0.5 : -0.18]
       : name === 'inspect' ? [0.08, 0.01 - bar / 2] : name === 'mould' ? [0.18, 0] : [0.235, 0.015];
-    view.fit = narrow ? (name === 'inspect' ? Math.min(0.98, (gap[1] - gap[0] - 12) / (innerWidth * 0.8)) : name === 'hero' ? Math.min(0.84, (0.56 * h - 94) / (innerWidth * 0.93)) : name === 'mould' ? Math.min(0.94, (0.56 * h - 75) / (innerWidth * 0.9)) : 0.9) : name === 'hero' ? 0.86 : name === 'inspect' ? Math.min(0.8, 0.9 - bar) : 0.84;
+    view.fit = narrow ? (name === 'inspect' ? Math.min(0.98, (gap[1] - gap[0] - 12) / (innerWidth * 0.8)) : name === 'hero' ? Math.min(0.84, (0.56 * h - 94) / (innerWidth * 0.93)) : name === 'mould' ? Math.min(0.94, (0.56 * h - 75) / (innerWidth * 0.9)) : Math.min(0.9, (0.56 * h - 100) / (innerWidth * 0.89))) : name === 'hero' ? 0.86 : name === 'inspect' ? Math.min(0.8, 0.9 - bar) : 0.84;
     if (name !== 'inspect') view.zoom = 1;
     return true;
   }
@@ -177,8 +183,15 @@ async function start() {
     // Su schermi stretti il testo che esce verso l'alto svanisce prima di coprire il modello
     const narrow = innerWidth <= 860;
     for (const el of copies) el.style.opacity = narrow ? clamp((el.getBoundingClientRect().top / innerHeight - 0.42) / 0.12, 0, 1) : '';
-    const f = t < 0.62 ? 0 : t < 0.85 ? 1 : 2;
-    phases.forEach((li, i) => li.classList.toggle('on', i === f));
+    // Avanzamento delle fasi: 0–1 punti, 1–2 reticolo, 2–3 superfici
+    const p = name !== 'scan' ? (scrollY > innerHeight ? 3 : 0) : t < 0.62 ? t / 0.62 : t < 0.85 ? 1 + (t - 0.62) / 0.23 : 2 + Math.min((t - 0.85) / 0.1, 1);
+    const f = Math.min(Math.floor(p), 2);
+    phases.forEach((li, i) => {
+      li.style.setProperty('--p', clamp(p - i, 0, 1).toFixed(3));
+      if (i === f) li.firstElementChild.setAttribute('aria-current', 'step'); else li.firstElementChild.removeAttribute('aria-current');
+      li.classList.toggle('on', i === f); li.classList.toggle('done', i < f);
+    });
+    onward.classList.toggle('off', f === 2);
     const on = name === 'explode' && stage.now.explode > 0.6;
     tags.classList.toggle('on', on);
     if (on) tagList.forEach((el, i) => {
