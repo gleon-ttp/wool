@@ -1,7 +1,7 @@
 // Il nome in testata è fatto di puntini: toccandolo se ne staccano un po', cadono e tornano a richiudere le lettere.
 // Le parti non toccate restano disegnate con i contorni veri; si toglie solo la casella di ogni puntino in volo.
-import { GLYPHS, WORD, WIDTH, ASCENT } from './intro.js?v=a00fd152';
-import { SCAN } from './objects.js?v=a00fd152';
+import { GLYPHS, WORD, WIDTH, ASCENT } from './intro.js?v=4d6ffea8';
+import { SCAN } from './objects.js?v=4d6ffea8';
 
 const STEP = 1.1, SIDE = 60, ABOVE = 30, BELOW = 130; // pixel: lato di un puntino e spazio attorno al nome in cui può volare
 const FLY = '#' + SCAN.toString(16).padStart(6, '0');
@@ -10,7 +10,7 @@ export function livingName(name) {
   const header = name.parentElement, canvas = document.createElement('canvas'), g = canvas.getContext('2d');
   if (!g) return;
   canvas.className = 'dust'; canvas.setAttribute('aria-hidden', 'true'); header.append(canvas);
-  let word = null, dots = [], ink = '', key = '', w = 0, h = 0, ratio = 1, running = false, before = 0, last = null;
+  let word = null, dots = [], key = '', w = 0, h = 0, ratio = 1, running = false, before = 0, last = null;
 
   // Contorni e puntini, ricalcolati solo se cambiano corpo o densità dello schermo
   function measure() {
@@ -19,7 +19,7 @@ export function livingName(name) {
     canvas.style.left = `${r.left - top.left - SIDE}px`; canvas.style.top = `${r.top - top.top - ABOVE}px`;
     ratio = Math.min(devicePixelRatio || 1, 3);
     if (key === `${size} ${ratio}`) return;
-    key = `${size} ${ratio}`; ink = getComputedStyle(name).color;
+    key = `${size} ${ratio}`; 
     const base = ABOVE + r.height / 2 + (ASCENT - 0.544) * size, k = size / 1000;
     w = SIDE * 2 + WIDTH * size; h = ABOVE + r.height + BELOW;
     canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
@@ -54,6 +54,8 @@ export function livingName(name) {
   function frame(now) {
     const dt = Math.min((now - before) / 1000, 0.034); before = now;
     let flying = 0;
+    // Sulla sezione scura il nome è chiaro, e i puntini in volo pure
+    const ink = getComputedStyle(header).color, fly = header.dataset.tone === 'processes' ? '#8fe0b6' : FLY;
     for (const d of dots) {
       if (!d.out) continue;
       if (d.wait > 0) { // cade, come una goccia che rallenta
@@ -73,7 +75,7 @@ export function livingName(name) {
     const e = STEP / 2;
     for (const d of dots) if (d.out) g.clearRect(d.hx - e, d.hy - e, STEP, STEP);
     for (const d of dots) if (d.out) { // blu in volo, del colore del nome quando è quasi arrivato
-      g.fillStyle = d.wait > 0 || Math.hypot(d.hx - d.x, d.hy - d.y) > 5 ? FLY : ink;
+      g.fillStyle = d.wait > 0 || Math.hypot(d.hx - d.x, d.hy - d.y) > 5 ? fly : ink;
       g.fillRect(d.x - e, d.y - e, STEP, STEP);
     }
     requestAnimationFrame(frame);

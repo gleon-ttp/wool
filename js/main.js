@@ -1,5 +1,5 @@
-import { startMeshing } from './source.js?v=a00fd152';
-import { OBJECTS } from './objects.js?v=a00fd152';
+import { startMeshing } from './source.js?v=4d6ffea8';
+import { OBJECTS } from './objects.js?v=4d6ffea8';
 
 const $ = (s) => document.querySelector(s);
 const small = matchMedia('(max-width: 860px)').matches;
@@ -15,9 +15,10 @@ new IntersectionObserver(([e]) => trio.classList.toggle('live', e.isIntersecting
 
 carousel();
 requests();
-// Il nome riporta in cima; il link scritto nella pagina serve solo senza JavaScript
-$('.name').addEventListener('click', (e) => { e.preventDefault(); scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); });
-if (!reduced) import('./name.js?v=a00fd152').then((m) => m.livingName($('.name'))).catch(() => {});
+bar();
+// Col tocco il nome perde i puntini e la pagina resta dov'è; riporta in cima solo da tastiera o senza animazioni
+$('.name').addEventListener('click', (e) => { e.preventDefault(); if (reduced || e.detail === 0) scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); });
+if (!reduced) import('./name.js?v=4d6ffea8').then((m) => m.livingName($('.name'))).catch(() => {});
 
 start().catch((err) => {
   // Senza WebGL la pagina resta leggibile, con un'immagine al posto del modello.
@@ -31,7 +32,7 @@ start().catch((err) => {
 
 async function start() {
   if (broken) throw broken;
-  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=a00fd152'), import('./intro.js?v=a00fd152')]);
+  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=4d6ffea8'), import('./intro.js?v=4d6ffea8')]);
   const stage = new Stage(canvas, { small, reduced });
   const view = stage.view;
   const sections = [...document.querySelectorAll('[data-stage]')];
@@ -441,6 +442,19 @@ function carousel() {
   update();
 }
 
+// Nome e pulsante restano fissi in alto: seguono il colore della sezione che ci passa sotto
+function bar() {
+  const top = $('.top'), ask = $('#chiedi'), tones = ['processes', 'works', 'where'].map((k) => [k, $('.' + k)]);
+  const tint = () => {
+    const r = top.getBoundingClientRect(), y = r.top + r.height / 2;
+    const tone = tones.find(([, s]) => { const b = s.getBoundingClientRect(); return b.top < y && b.bottom > y; })?.[0] ?? '';
+    if (top.dataset.tone !== tone) top.dataset.tone = tone;
+    top.classList.toggle('on', scrollY > 24);
+    ask.classList.toggle('light', tone === 'processes');
+  };
+  addEventListener('scroll', tint, { passive: true }); addEventListener('resize', tint); tint();
+}
+
 // Pulsante di richiesta: cambia testo solo tra i tre blocchi della pagina (racconto, tecnica, lavori) e apre il form lì dove ci si trova
 function requests() {
   const ask = $('#chiedi'), box = $('#modulo'), form = $('#richiesta'), sent = $('#esito');
@@ -450,9 +464,6 @@ function requests() {
     for (const { isIntersecting, target } of list) if (isIntersecting) { ask.textContent = target.dataset.ask; topic = target.dataset.topic; }
   }, { rootMargin: '-50% 0px -50% 0px' }); // conta la sezione a metà schermo
   document.querySelectorAll('[data-ask]').forEach((s) => seen.observe(s));
-  // Sulla sezione scura il pulsante diventa chiaro, quando ci passa sopra
-  const dark = $('.processes'), tint = () => { const r = dark.getBoundingClientRect(), b = ask.getBoundingClientRect(), y = b.top + b.height / 2; ask.classList.toggle('light', r.top < y && r.bottom > y); };
-  addEventListener('scroll', tint, { passive: true }); addEventListener('resize', tint);
   ask.hidden = false;
   document.querySelectorAll('[data-form]').forEach((b) => b.addEventListener('click', () => {
     form.hidden = false; sent.hidden = true;

@@ -106,7 +106,7 @@ html:not(.opening) .jump { display: none; }
 .landing .name { opacity: 0; }
 
 .top {
-  position: absolute; z-index: 5; left: 0; right: 0; padding: 22px var(--gutter); display: flex;
+  position: fixed; z-index: 5; top: var(--notice); left: 0; right: 0; padding: 22px var(--gutter); display: flex;
   justify-content: space-between; align-items: center; gap: 20px; pointer-events: none;
 }
 .top a { pointer-events: auto; text-decoration: none; padding-block: 10px; }
@@ -371,3 +371,24 @@ footer .wide { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px 48px; 
 .name { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; -webkit-tap-highlight-color: transparent; }
 .name.loose { color: transparent; transition: none; }
 .dust { position: absolute; pointer-events: none; }
+/* La barra col nome resta sempre in vista: scorrendo prende il colore della sezione che ha sotto e sfuma in basso */
+.top::before {
+  content: ""; position: absolute; inset: 0 0 -12px; z-index: -1; background: var(--tone, #85d3a9); opacity: 0; transition: opacity .2s, background-color .2s;
+  -webkit-mask: linear-gradient(#000 calc(100% - 22px), transparent); mask: linear-gradient(#000 calc(100% - 22px), transparent);
+}
+.top.on::before { opacity: 1; }
+.top[data-tone=works] { --tone: #e9f9f0; }
+.top[data-tone=where] { --tone: #a6e0c1; }
+.top[data-tone=processes] { --tone: var(--ink); color: #dff5e8; }
+.full .top { visibility: hidden; }
+@media (min-width: 861px) {
+  .processes, .works, .where { padding-top: max(9vw, 124px); }
+  .inspect { padding-top: 104px; }
+}
+@media (max-width: 860px) {
+  .processes, .works, .where { padding-top: 86px; }
+  .inspect { padding-top: 82px; }
+}
+/* Telefoni stretti: nome e pulsante più lungo devono stare sulla stessa riga */
+@media (max-width: 386px) { .name { font-size: 18px; } .ask { font-size: 12px; padding-inline: 9px; } }
+@media (max-width: 345px) { .name { font-size: 16px; } .ask { font-size: 11px; padding-inline: 7px; } }
