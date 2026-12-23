@@ -1,7 +1,7 @@
-import * as THREE from '../vendor/three/three.js?v=4d32de74';
-import { buildMould } from './mould.js?v=4d32de74';
-import { OBJECTS, SCAN, SCAN_SPAN } from './objects.js?v=4d32de74';
-import { occlude, apart } from './shade.js?v=4d32de74';
+import * as THREE from '../vendor/three/three.js?v=8864a64a';
+import { buildMould } from './mould.js?v=8864a64a';
+import { OBJECTS, SCAN, SCAN_SPAN } from './objects.js?v=8864a64a';
+import { occlude, apart } from './shade.js?v=8864a64a';
 
 const SEAMS = [54, 84, 96, 126, 207, 333].map((d) => (d * Math.PI) / 180);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -202,10 +202,10 @@ export class Stage {
       cap: new THREE.MeshBasicMaterial({ color: SCAN, side: THREE.BackSide, clippingPlanes: a, toneMapped: false }),
       zebra: zebra(), draft: draft('z'), draftY: draft('y'),
       wire: new THREE.LineBasicMaterial({ color: SCAN, transparent: true, opacity: 0.75, toneMapped: false }),
-      hidden: new THREE.MeshBasicMaterial({ color: 0xd3d4d5, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2, toneMapped: false }),
+      hidden: new THREE.MeshBasicMaterial({ color: 0xb5e6cb, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2, toneMapped: false }),
       points: scatteredPoints(new THREE.PointsMaterial({ color: SCAN, size: this.small ? 0.024 : 0.018, transparent: true, clippingPlanes: b, toneMapped: false }), this.fly),
       wireCap: new THREE.MeshBasicMaterial({ color: 0x8f8bf5, side: THREE.BackSide, clippingPlanes: c, toneMapped: false }),
-      ghost: new THREE.MeshStandardMaterial({ color: 0xa9abaf, roughness: 1, envMapIntensity: 0.5 }),
+      ghost: new THREE.MeshStandardMaterial({ color: 0x86c9a6, roughness: 1, envMapIntensity: 0.5 }),
       thread: std({ color: 0xc4c7cd, roughness: 0.8 }),
       name: crispText(new THREE.MeshBasicMaterial({ color: 0xb4beff, transparent: true, clippingPlanes: a, toneMapped: false })),
     };
@@ -286,7 +286,7 @@ export class Stage {
     for (let i = -n; i <= n; i++) pts.push(i * s, -n * s, z, i * s, n * s, z, -n * s, i * s, z, n * s, i * s, z);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    this.grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x85888d, transparent: true, opacity: 0.45 }));
+    this.grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2f7d5c, transparent: true, opacity: 0.45 }));
     this.wallGroup = new THREE.Group();
     this.wallGroup.add(this.grid);
     this.scene.add(this.wallGroup);

@@ -1,7 +1,7 @@
 // Apertura: WOOLTECH in 3D, con lo stesso carattere del nome in testata. Ci si avvicina, la scritta si sbriciola
 // negli stessi puntini della scansione, compare la giostra e i puntini si ricompongono da soli nel nome in alto.
-import * as THREE from '../vendor/three/three.js?v=4d32de74';
-import { SCAN } from './objects.js?v=4d32de74';
+import * as THREE from '../vendor/three/three.js?v=8864a64a';
+import { SCAN } from './objects.js?v=8864a64a';
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
 const smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
@@ -74,7 +74,7 @@ export class Intro {
     const key = new THREE.DirectionalLight(0xffffff, 2.6); key.position.set(-4, 5, 5); this.scene.add(key);
     this.camera = new THREE.PerspectiveCamera(28, 1, 0.02, 200);
     this.word = new THREE.Group(); this.scene.add(this.word);
-    this.ink = new THREE.MeshStandardMaterial({ color: 0x2b2e34, roughness: 0.3, metalness: 0.5 });
+    this.ink = new THREE.MeshStandardMaterial({ color: 0x17332c, roughness: 0.3, metalness: 0.5 });
     // La lettera si sgretola a granelli, della misura dei puntini che ne escono
     this.melt = { value: 0 };
     this.ink.onBeforeCompile = (s) => {
@@ -173,7 +173,7 @@ export class Intro {
         }`,
       fragmentShader: `
         uniform float fade; uniform vec3 scan; varying float vInk; varying float vNear;
-        void main() { gl_FragColor = vec4(mix(scan, vec3(0.078, 0.082, 0.090), vInk), fade * vNear); }`,
+        void main() { gl_FragColor = vec4(mix(scan, vec3(0.024, 0.137, 0.114), vInk), fade * vNear); }`,
     });
     this.dots = new THREE.Points(g, this.dust); this.dots.frustumCulled = false;
     this.scene.add(this.dots);

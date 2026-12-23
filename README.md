@@ -8,15 +8,15 @@
 
 Una proposta di landing page per Wooltech, che si occupa di modellazione 3D e progettazione stampi. Al centro c'è un oggetto 3D, da scegliere fra tre, che si può ruotare, sezionare e smontare. Scorrendo la pagina diventa nuvola di punti, reticolo, superfici e infine stampo.
 
-Struttura, grafica e codice sono nuovi. Dal sito attuale vengono i contenuti di partenza e le immagini dei lavori.
+Struttura, grafica e codice sono nuovi. Anche testi, palette e caratteri sono nuovi. Dal sito attuale vengono il nome, gli argomenti trattati e le immagini dei lavori.
 
 ## Proprietà dei contenuti
 
-Nome, marchio, testi, loghi e foto dei lavori restano di proprietà del legittimo titolare. In particolare, le immagini in `assets/lavori/` sono ritagli di schermate del sito attuale, usate solo per valutare la bozza. La loro presenza in questo repository pubblico non concede alcuna licenza d'uso.
+Nome, marchio e foto dei lavori restano di proprietà del legittimo titolare. In particolare, le immagini in `assets/lavori/` sono ritagli di schermate del sito attuale, usate solo per valutare la bozza. La loro presenza in questo repository pubblico non concede alcuna licenza d'uso.
 
 Prima di un'eventuale pubblicazione servono l'approvazione del titolare, i file originali delle immagini e una verifica di questi punti:
 
-- le descrizioni dei processi (fonderia, termoplastici, termoformatura) e i nomi dati ai lavori sono stati scritti per la bozza;
+- tutti i testi, comprese le descrizioni dei processi e i nomi dati ai lavori, sono stati scritti per la bozza e vanno confermati;
 - mancano, di proposito, contatti, dati societari e informativa privacy: il form di richiesta è dimostrativo, non invia e non salva nulla (prima di collegarlo serve anche l’informativa).
 
 ## Avvio in locale
@@ -44,7 +44,7 @@ Poi apri <http://localhost:8000>.
 | `js/stage.js` | Scena 3D, materiali, tagli e animazioni |
 | `js/main.js` | Scorrimento, trascinamento e controlli |
 | `vendor/three/` | Three.js 0.186.0, ridotto alle classi usate (licenza MIT) |
-| `assets/fonts/` | Archivo (licenza SIL OFL) |
+| `assets/fonts/` | Monaspace Krypton per titoli e comandi, Uncut Sans per i testi, Archivo solo per il nome (licenza SIL OFL) |
 
 All'apertura ci si avvicina al nome in 3D, che si sbriciola in puntini; compare la scelta e i puntini si ricompongono in testata. Si gira una giostra di tre oggetti e si sceglie quello davanti: volante sportivo, volante a razze doppie o schiuma di un sedile da corsa. Il resto della pagina usa l'oggetto scelto. Chi arriva con un link a una sezione (per esempio `#ispezione`) salta l'apertura.
 

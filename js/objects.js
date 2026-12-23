@@ -22,9 +22,9 @@ export const OBJECTS = {
     text: {
       canvas: 'Modello 3D di un volante a tre razze, ruotabile',
       hint: 'Trascina il volante per ruotarlo',
-      title: 'Ruota, seziona e controlla il volante',
-      help: 'Zebra per la continuità delle superfici, sformo per capire se il pezzo esce dallo stampo. Un gesto circolare fa sterzare il volante, un doppio tocco lo raddrizza.',
-      mould: 'Il volume del pezzo si sottrae ai due semistampi: quello che resta è la cavità. Linea di divisione, sformi, colonne di guida e raffreddamento si decidono qui.',
+      title: 'Mettici le mani',
+      help: 'Giralo, taglialo, smontalo. Zebra mostra se le superfici scorrono bene, Sformo se il pezzo uscirebbe dallo stampo. Un cerchio con il dito lo fa sterzare, due tocchi lo raddrizzano.',
+      mould: 'Prendi un blocco e togli la forma del pezzo: quello spazio è lo stampo. Da lì si decide dove si apre, come si raffredda e come il pezzo esce intero.',
     },
   },
   razze: {
@@ -40,9 +40,9 @@ export const OBJECTS = {
     text: {
       canvas: 'Modello 3D di un volante con tre coppie di razze metalliche, ruotabile',
       hint: 'Trascina il volante per ruotarlo',
-      title: 'Ruota, seziona e controlla il volante',
-      help: 'Zebra per la continuità delle superfici, sformo per capire se il pezzo esce dallo stampo. Un gesto circolare fa sterzare il volante, un doppio tocco lo raddrizza.',
-      mould: 'Il volume del pezzo si sottrae ai due semistampi: quello che resta è la cavità. Linea di divisione, sformi, colonne di guida e raffreddamento si decidono qui.',
+      title: 'Mettici le mani',
+      help: 'Giralo, taglialo, smontalo. Zebra mostra se le superfici scorrono bene, Sformo se il pezzo uscirebbe dallo stampo. Un cerchio con il dito lo fa sterzare, due tocchi lo raddrizzano.',
+      mould: 'Prendi un blocco e togli la forma del pezzo: quello spazio è lo stampo. Da lì si decide dove si apre, come si raffredda e come il pezzo esce intero.',
     },
   },
   sedile: {
@@ -60,9 +60,9 @@ export const OBJECTS = {
     text: {
       canvas: 'Modello 3D della schiuma di un sedile da corsa, senza rivestimento, ruotabile',
       hint: 'Trascina lo schiumato per ruotarlo',
-      title: 'Ruota, seziona e controlla lo schiumato',
-      help: 'Sezione per vedere gli spessori della schiuma, sformo per capire se il pezzo esce dallo stampo. Un doppio tocco lo raddrizza.',
-      mould: 'Schienale e poggiatesta sopra, seduta sotto: la schiuma si espande e riempie le cavità, con fianchetti, aperture e canali per la fodera. Linea di divisione, sformi e sfiati si decidono qui.',
+      title: 'Mettici le mani',
+      help: 'Gira la schiuma, tagliala, smontala. Sezione mostra gli spessori, Sformo se il pezzo uscirebbe dallo stampo. Due tocchi la raddrizzano.',
+      mould: 'La schiuma cresce e occupa ogni spazio: schienale e poggiatesta sopra, seduta sotto. Da lì si decide dove lo stampo si apre, dove sfiata l’aria e come il pezzo esce intero.',
     },
   },
 };
