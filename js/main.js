@@ -1,5 +1,5 @@
-import { startMeshing } from './source.js?v=9d52591f';
-import { OBJECTS } from './objects.js?v=9d52591f';
+import { startMeshing } from './source.js?v=a00fd152';
+import { OBJECTS } from './objects.js?v=a00fd152';
 
 const $ = (s) => document.querySelector(s);
 const small = matchMedia('(max-width: 860px)').matches;
@@ -15,6 +15,9 @@ new IntersectionObserver(([e]) => trio.classList.toggle('live', e.isIntersecting
 
 carousel();
 requests();
+// Il nome riporta in cima; il link scritto nella pagina serve solo senza JavaScript
+$('.name').addEventListener('click', (e) => { e.preventDefault(); scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); });
+if (!reduced) import('./name.js?v=a00fd152').then((m) => m.livingName($('.name'))).catch(() => {});
 
 start().catch((err) => {
   // Senza WebGL la pagina resta leggibile, con un'immagine al posto del modello.
@@ -28,7 +31,7 @@ start().catch((err) => {
 
 async function start() {
   if (broken) throw broken;
-  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=9d52591f'), import('./intro.js?v=9d52591f')]);
+  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=a00fd152'), import('./intro.js?v=a00fd152')]);
   const stage = new Stage(canvas, { small, reduced });
   const view = stage.view;
   const sections = [...document.querySelectorAll('[data-stage]')];

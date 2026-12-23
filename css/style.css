@@ -101,7 +101,7 @@ html:not(.opening) .jump { display: none; }
 .turn svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 #prendi { margin-top: 16px; border: 0; min-width: 200px; cursor: pointer; touch-action: manipulation; }
 /* Il nome resta in testata già durante la scelta: lì si ricompongono i frammenti */
-.choosing .name { visibility: visible; pointer-events: none; }
+.choosing :is(.name, .dust) { visibility: visible; }
 .name { transition: opacity .25s; }
 .landing .name { opacity: 0; }
 
@@ -367,3 +367,7 @@ footer .wide { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px 48px; 
 .ask.light { background: var(--sky); color: var(--ink); }
 .ask.light:hover { background: #fff; color: var(--ink); }
 .pager button:disabled { color: #4c7c6b; }
+/* Nome che perde i puntini quando lo si tocca (js/name.js) */
+.name { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; -webkit-tap-highlight-color: transparent; }
+.name.loose { color: transparent; transition: none; }
+.dust { position: absolute; pointer-events: none; }

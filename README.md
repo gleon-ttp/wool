@@ -39,6 +39,7 @@ Poi apri <http://localhost:8000>.
 | `js/sdf.js`, `js/shapes.js` | Forme dei tre oggetti e cavità degli stampi, come funzioni di distanza |
 | `js/shade.js` | Ombre di contatto dei materiali |
 | `js/intro.js` | Apertura: il nome in 3D che si sbriciola e si ricompone (contorni di Archivo, licenza OFL) |
+| `js/name.js` | Nome in testata che perde i puntini quando lo si tocca |
 | `js/mould.js` | Portastampo: piastre, colonne, estrattori, raccordi |
 | `js/source.js`, `js/worker.js`, `js/mesher.js` | Calcolo dei triangoli nel browser, su tre thread separati |
 | `js/stage.js` | Scena 3D, materiali, tagli e animazioni |
