@@ -1,7 +1,7 @@
-import * as THREE from '../vendor/three/three.js';
-import { buildMould } from './mould.js';
-import { OBJECTS } from './objects.js';
-import { occlude, apart } from './shade.js';
+import * as THREE from '../vendor/three/three.js?v=882b2683';
+import { buildMould } from './mould.js?v=882b2683';
+import { OBJECTS } from './objects.js?v=882b2683';
+import { occlude, apart } from './shade.js?v=882b2683';
 
 const SCAN = 0x2417f2; // luce dello scanner: punti, reticolo, facce di sezione
 const SEAMS = [54, 84, 96, 126, 207, 333].map((d) => (d * Math.PI) / 180);

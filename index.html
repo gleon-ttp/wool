@@ -10,15 +10,23 @@
 <meta name="theme-color" content="#c3c5c8">
 <link rel="icon" href="assets/icona.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="vendor/three/three.js">
-<link rel="modulepreload" href="js/stage.js">
-<link rel="modulepreload" href="js/source.js">
-<link rel="modulepreload" href="js/objects.js">
-<link rel="modulepreload" href="js/shade.js">
-<link rel="modulepreload" href="js/mould.js">
-<link rel="modulepreload" href="js/intro.js">
-<link rel="stylesheet" href="css/style.css">
+<link rel="modulepreload" href="vendor/three/three.js?v=882b2683">
+<link rel="modulepreload" href="js/stage.js?v=882b2683">
+<link rel="modulepreload" href="js/source.js?v=882b2683">
+<link rel="modulepreload" href="js/objects.js?v=882b2683">
+<link rel="modulepreload" href="js/shade.js?v=882b2683">
+<link rel="modulepreload" href="js/mould.js?v=882b2683">
+<link rel="modulepreload" href="js/intro.js?v=882b2683">
+<link rel="stylesheet" href="css/style.css?v=882b2683">
+<meta name="versione" content="882b2683">
 <script>
+  // Se il browser ha tenuto in memoria una pagina vecchia, la aggiorna (una volta sola per versione)
+  fetch('versione.txt?' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then(async (v) => {
+    if (!/^[0-9a-f]{8}$/.test(v) || v === document.querySelector('meta[name=versione]').content || sessionStorage.getItem('versione') === v) return;
+    sessionStorage.setItem('versione', v);
+    await fetch(location.pathname, { cache: 'reload' });
+    location.reload();
+  }).catch(() => {});
   // Apertura animata, tranne per chi arriva con un collegamento a una sezione
   if (!location.hash) { document.documentElement.classList.add('opening'); history.scrollRestoration = 'manual'; }
 </script>
@@ -200,6 +208,6 @@
   </div>
 </footer>
 <noscript><style>.step{min-height:0!important}.inspect{display:none!important}</style></noscript>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=882b2683"></script>
 </body>
 </html>

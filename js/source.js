@@ -1,6 +1,6 @@
 // Calcolo delle mesh su tre thread, con una coda. Prima le bozze dei tre oggetti, che bastano per la scelta;
 // quando un oggetto viene scelto, le sue mesh fini e il suo stampo passano davanti a tutto.
-import { OBJECTS } from './objects.js';
+import { OBJECTS } from './objects.js?v=882b2683';
 
 export function startMeshing(small) {
   const source = { queue: [], error: null, onmesh: null, onerror: null, request };
@@ -29,7 +29,7 @@ export function startMeshing(small) {
     slot.worker.postMessage(jobs.shift());
   };
   const pool = [0, 1, 2].map(() => {
-    const slot = { busy: false, worker: new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }) };
+    const slot = { busy: false, worker: new Worker(new URL('./worker.js?v=882b2683', import.meta.url), { type: 'module' }) };
     slot.worker.onerror = (e) => { source.error = e; source.onerror?.(e); };
     slot.worker.onmessage = ({ data }) => {
       slot.busy = false; feed(slot);

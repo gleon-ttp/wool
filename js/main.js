@@ -1,5 +1,5 @@
-import { startMeshing } from './source.js';
-import { OBJECTS } from './objects.js';
+import { startMeshing } from './source.js?v=882b2683';
+import { OBJECTS } from './objects.js?v=882b2683';
 
 const $ = (s) => document.querySelector(s);
 const small = matchMedia('(max-width: 860px)').matches;
@@ -27,7 +27,7 @@ start().catch((err) => {
 
 async function start() {
   if (broken) throw broken;
-  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js'), import('./intro.js')]);
+  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=882b2683'), import('./intro.js?v=882b2683')]);
   const stage = new Stage(canvas, { small, reduced });
   const view = stage.view;
   const sections = [...document.querySelectorAll('[data-stage]')];

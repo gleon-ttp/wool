@@ -34,6 +34,7 @@ Poi apri <http://localhost:8000>.
 | Percorso | Contenuto |
 | --- | --- |
 | `index.html`, `css/style.css` | Pagina e stile |
+| `pubblica.sh`, `versione.txt` | Da lanciare prima di ogni pubblicazione: dà ai file un indirizzo nuovo, così i browser non mostrano la versione vecchia |
 | `js/objects.js` | I tre oggetti: pezzi, posizioni e testi |
 | `js/sdf.js`, `js/shapes.js` | Forme dei tre oggetti e cavità degli stampi, come funzioni di distanza |
 | `js/shade.js` | Ombre di contatto dei materiali |

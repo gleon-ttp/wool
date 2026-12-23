@@ -1,9 +1,9 @@
-import { PARTS } from './shapes.js';
-import { mesh } from './mesher.js';
+import { PARTS } from './shapes.js?v=882b2683';
+import { mesh } from './mesher.js?v=882b2683';
 
 // Spigoli vivi dello stampo, senza i trattini residui della triangolazione
 async function outline(m) {
-  const { BufferGeometry, BufferAttribute, EdgesGeometry } = await import('../vendor/three/three.js');
+  const { BufferGeometry, BufferAttribute, EdgesGeometry } = await import('../vendor/three/three.js?v=882b2683');
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(m.position, 3));
   g.setIndex(new BufferAttribute(m.index, 1));
