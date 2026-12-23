@@ -10,11 +10,17 @@
 <meta name="theme-color" content="#c3c5c8">
 <link rel="icon" href="assets/icona.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/volante.webp" as="image" fetchpriority="high">
 <link rel="modulepreload" href="vendor/three/three.js">
 <link rel="modulepreload" href="js/stage.js">
 <link rel="modulepreload" href="js/source.js">
+<link rel="modulepreload" href="js/objects.js">
+<link rel="modulepreload" href="js/mould.js">
+<link rel="modulepreload" href="js/intro.js">
 <link rel="stylesheet" href="css/style.css">
+<script>
+  // Apertura animata, tranne per chi arriva con un collegamento a una sezione
+  if (!location.hash) { document.documentElement.classList.add('opening'); history.scrollRestoration = 'manual'; }
+</script>
 </head>
 <body>
 <a class="skip" href="#contenuto">Vai al contenuto</a>
@@ -24,6 +30,20 @@
 </aside>
 
 <canvas id="scena" role="img" aria-label="Modello 3D di un volante a tre razze, ruotabile"></canvas>
+
+<button type="button" class="jump" id="salta">Salta</button>
+
+<section class="chooser" id="scelta" aria-labelledby="t-scelta" hidden>
+  <div class="ask">
+    <h2 id="t-scelta" tabindex="-1">Scegli il tuo oggetto</h2>
+    <p>Lo segui dalla scansione allo stampo, poi lo ispezioni da ogni lato.</p>
+  </div>
+  <div class="picks">
+    <button type="button" data-obj="sportivo"><i></i><span><strong>Volante sportivo</strong><small>Corona, piastra e cover</small></span></button>
+    <button type="button" data-obj="razze"><i></i><span><strong>Volante a razze doppie</strong><small>Sei razze metalliche</small></span></button>
+    <button type="button" data-obj="sedile"><i></i><span><strong>Sedile da corsa</strong><small>Solo la schiuma, senza pelle</small></span></button>
+  </div>
+</section>
 
 <header class="top">
   <a class="name" href="#inizio">WOOLTECH</a>
@@ -37,14 +57,14 @@
 
 <main id="contenuto">
   <section class="hero" id="inizio" data-stage="hero">
-    <img class="poster" src="assets/volante.webp" width="1000" height="1000" alt="">
+    <img class="poster" src="assets/volante.webp" width="1000" height="1000" loading="lazy" alt="">
     <div class="copy">
-      <h1>Modellazione&nbsp;3D e progettazione stampi</h1>
+      <h1 id="t-hero" tabindex="-1">Modellazione&nbsp;3D e progettazione stampi</h1>
       <p>Vent’anni di esperienza, prima nella fresatura e poi nella progettazione di stampi per fonderia, termoplastici e termoformatura.</p>
-      <p class="actions"><a class="button" href="#ispezione">Ispeziona il modello</a> <a class="link" href="#progetti">Guarda i progetti</a></p>
+      <p class="actions"><a class="button" href="#ispezione">Ispeziona il modello</a> <a class="link" href="#progetti">Guarda i progetti</a> <button type="button" class="link swap" id="cambia">Cambia oggetto</button></p>
     </div>
     <div class="hold" id="afferra"></div>
-    <p class="hint" id="suggerimento">Trascina il volante per ruotarlo</p>
+    <p class="hint" id="suggerimento" data-text="hint">Trascina il volante per ruotarlo</p>
   </section>
 
   <div class="story" id="percorso">
@@ -69,7 +89,7 @@
     <section class="step" data-stage="mould">
       <div class="copy">
         <h2>Dal pezzo allo stampo</h2>
-        <p>Il volume del pezzo si sottrae ai due semistampi: quello che resta è la cavità. Linea di divisione, sformi, colonne di guida e raffreddamento si decidono qui.</p>
+        <p data-text="mould">Il volume del pezzo si sottrae ai due semistampi: quello che resta è la cavità. Linea di divisione, sformi, colonne di guida e raffreddamento si decidono qui.</p>
       </div>
     </section>
     <div class="tags" id="etichette" aria-hidden="true"><span>Cover</span><span>Corona</span><span>Piastra</span></div>
@@ -121,8 +141,8 @@
 
   <section class="inspect" id="ispezione" data-stage="inspect" aria-labelledby="t-isp">
     <div class="head">
-      <h2 id="t-isp">Ruota, seziona e controlla il volante</h2>
-      <p>Zebra per la continuità delle superfici, sformo per capire se il pezzo esce dallo stampo. Un gesto circolare fa sterzare il volante, un doppio tocco lo raddrizza.</p>
+      <h2 id="t-isp" data-text="title">Ruota, seziona e controlla il volante</h2>
+      <p data-text="help">Zebra per la continuità delle superfici, sformo per capire se il pezzo esce dallo stampo. Un gesto circolare fa sterzare il volante, un doppio tocco lo raddrizza.</p>
     </div>
     <div class="surface" id="presa" tabindex="0" role="application" aria-label="Visualizzatore 3D. Frecce per ruotare, più e meno per lo zoom, zero per raddrizzare."></div>
     <div class="legend" id="legenda" hidden>
@@ -176,7 +196,7 @@
 <footer>
   <div class="wide">
     <p>Rifacimento sperimentale a scopo dimostrativo, per revisione interna. Il nome Wooltech, i testi, i loghi e le foto dei lavori restano di proprietà del legittimo titolare.</p>
-    <p>Il volante 3D è un modello dimostrativo generato via codice, ispirato a un lavoro mostrato sul sito.</p>
+    <p>I modelli 3D sono dimostrativi e generati via codice. I volanti sono ispirati a lavori mostrati sul sito, lo schiumato è una forma di fantasia.</p>
   </div>
 </footer>
 <noscript><style>.step{min-height:0!important}.inspect{display:none!important}</style></noscript>

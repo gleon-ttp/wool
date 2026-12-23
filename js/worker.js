@@ -1,4 +1,4 @@
-import { PARTS } from './sdf.js';
+import { PARTS } from './shapes.js';
 import { mesh } from './mesher.js';
 
 // Spigoli vivi dello stampo, senza i trattini residui della triangolazione
@@ -13,9 +13,8 @@ async function outline(m) {
 }
 
 self.onmessage = async ({ data }) => {
-  for (const { name, part, h, edges } of data) {
-    const m = mesh(PARTS[part], h);
-    if (edges) m.edges = await outline(m);
-    self.postMessage({ name, ...m }, Object.values(m).map((a) => a.buffer));
-  }
+  const m = mesh(PARTS[data.id][data.part], data.h);
+  if (data.kind !== 'wire') delete m.wire;
+  if (data.kind === 'mould') m.edges = await outline(m);
+  self.postMessage({ ...data, ...m }, Object.values(m).map((a) => a.buffer));
 };

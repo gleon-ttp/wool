@@ -1,4 +1,5 @@
 import { startMeshing } from './source.js';
+import { OBJECTS } from './objects.js';
 
 const $ = (s) => document.querySelector(s);
 const small = matchMedia('(max-width: 860px)').matches;
@@ -18,13 +19,15 @@ start().catch((err) => {
   // Senza WebGL la pagina resta leggibile, con un'immagine al posto del modello.
   console.warn('Modello 3D non disponibile:', err);
   document.body.classList.add('no3d');
+  root.classList.remove('opening', 'choosing');
+  $('#scelta').hidden = true; $('#cambia').hidden = true;
   $('#ispezione').hidden = true;
   hint.remove();
 });
 
 async function start() {
   if (broken) throw broken;
-  const { Stage } = await import('./stage.js');
+  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js'), import('./intro.js')]);
   const stage = new Stage(canvas, { small, reduced });
   const view = stage.view;
   const sections = [...document.querySelectorAll('[data-stage]')];
@@ -37,8 +40,59 @@ async function start() {
     scrollTo({ top: scrollY + r.top - h * 0.55 + (r.height - h * 0.45) * [0.5, 0.735, 0.97][i], behavior: reduced ? 'auto' : 'smooth' });
   }; });
   const tools = $('.tools');
-  const tags = $('#etichette'), tagList = [...tags.children];
-  const anchors = [['pad', 0, -0.62, 0.05], ['rim', 0.15, 1.75, 0], ['plate', 0.35, -0.62, -0.1]];
+  const tags = $('#etichette');
+
+  // --- apertura e scelta dell'oggetto
+  // 'intro': la matita scrive il nome · 'choose': i tre oggetti · 'site': la pagina con l'oggetto scelto
+  let mode = 'site', intro = null, anchors = [];
+  const chooser = $('#scelta'), picks = [...chooser.querySelectorAll('[data-obj]')];
+
+  function dress(id) { // testi ed etichette dell'oggetto
+    const o = OBJECTS[id];
+    document.querySelectorAll('[data-text]').forEach((el) => { el.textContent = o.text[el.dataset.text]; });
+    canvas.setAttribute('aria-label', o.text.canvas);
+    anchors = o.tags.map(([label, ...at]) => { const el = document.createElement('span'); el.textContent = label; return [el, at]; });
+    tags.replaceChildren(...anchors.map(([el]) => el));
+    try { sessionStorage.setItem('oggetto', id); } catch { /* memoria non disponibile */ }
+    source.request(id);
+  }
+  function choose(focus) {
+    mode = 'choose'; view.stage = 'choose';
+    root.classList.remove('opening'); root.classList.add('choosing');
+    chooser.hidden = false;
+    scrollTo({ top: 0, behavior: 'instant' });
+    if (focus) $('#t-scelta').focus({ preventScroll: true });
+  }
+  function pick(id) {
+    dress(id);
+    stage.select(id);
+    mode = 'site';
+    root.classList.remove('choosing', 'opening');
+    chooser.hidden = true;
+    hint.classList.remove('off');
+    resetInspection();
+    stage.goal = null;
+    scrollTo({ top: 0, behavior: 'instant' });
+    measure();
+    $('#t-hero').focus({ preventScroll: true });
+  }
+  for (const b of picks) {
+    b.onclick = () => pick(b.dataset.obj);
+    const on = (v) => () => { b.lit = v; };
+    b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') b.lit = true; });
+    b.addEventListener('pointerleave', on(false));
+    b.addEventListener('focus', () => { b.lit = b.matches(':focus-visible'); }); b.addEventListener('blur', on(false));
+  }
+  $('#cambia').onclick = () => { if (root.classList.contains('full')) setFull(false); resetInspection(); choose(true); };
+  // Dove stanno gli oggetti: sopra le rispettive voci
+  function slots() {
+    const c = canvas.getBoundingClientRect();
+    view.slots = {};
+    for (const b of picks) {
+      const q = b.firstElementChild.getBoundingClientRect();
+      view.slots[b.dataset.obj] = { x: q.left + q.width / 2 - c.left, y: q.top + q.height / 2 - c.top, size: Math.min(q.width, q.height), on: b.lit };
+    }
+  }
 
   // --- trascinamento
   let press = null, lastTap = 0, lastMove = 0, bar = 0, gap = [0, 1];
@@ -49,7 +103,7 @@ async function start() {
     if (el !== canvas) el.addEventListener('touchmove', (e) => { if (e.cancelable && getComputedStyle(el).touchAction === 'none') e.preventDefault(); }, { passive: false });
     const at = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     el.addEventListener('pointerdown', (e) => {
-      if (e.button) return; // con il mouse si ruota solo tenendo premuto il tasto principale
+      if (e.button || mode !== 'site') return; // con il mouse si ruota solo tenendo premuto il tasto principale
       pointers.set(e.pointerId, [e.clientX, e.clientY]);
       el.setPointerCapture(e.pointerId);
       pinch = 0; lastMove = e.timeStamp;
@@ -194,32 +248,66 @@ async function start() {
     onward.classList.toggle('off', f === 2);
     const on = name === 'explode' && stage.now.explode > 0.6;
     tags.classList.toggle('on', on);
-    if (on) tagList.forEach((el, i) => {
-      const [x, y] = stage.project(...anchors[i]);
+    if (on) anchors.forEach(([el, at]) => {
+      const [x, y] = stage.project(...at);
       el.style.transform = `translate(${clamp(x, 8, innerWidth - 90)}px, ${y}px) translate(-50%, -50%)`;
     });
   }
 
   const resize = () => {
     stage.resize(canvas.clientWidth, canvas.clientHeight);
+    intro?.resize(canvas.clientWidth, canvas.clientHeight);
     measure();
   };
   addEventListener('resize', resize);
+  const failed = stage.listen(source);
+
+  // Chi arriva con un collegamento a una sezione salta l'apertura
+  if (root.classList.contains('opening')) {
+    $('#salta').onclick = () => { if (intro) intro.skip(); else choose(true); };
+    addEventListener('keydown', (e) => { if (intro && ['Escape', 'Enter', ' '].includes(e.key)) { e.preventDefault(); intro.skip(); } });
+    canvas.addEventListener('pointerdown', () => intro?.skip());
+    if (reduced) choose(false);
+    else { mode = 'intro'; view.stage = 'choose'; intro = new Intro(stage.renderer, stage.scene.environment); }
+  } else {
+    let id = null;
+    try { id = sessionStorage.getItem('oggetto'); } catch { /* memoria non disponibile */ }
+    if (!OBJECTS[id]) id = 'sportivo';
+    dress(id); stage.select(id);
+  }
   resize();
-  await stage.load(source);
-  read();
-  let before = performance.now(), lastMark = '', changed = 0;
+
+  let before = performance.now(), lastMark = '', changed = 0, warm = false;
   stage.renderer.setAnimationLoop((now) => {
     const ms = Math.max(now - before, 1), dt = Math.min(ms / 1000, 0.05), dragging = pointers.size > 0;
     before = now;
-    if (!read()) return;
-    const mark = `${scrollY} ${view.section} ${view.explode} ${view.zoom}`;
-    if (mark !== lastMark) { lastMark = mark; changed = now; }
-    stage.adapt(ms, dragging || now - changed < 500 || stage.goal || stage.spin.lengthSq() > 0.01);
-    stage.frame(dt, dragging);
-    if (!canvas.classList.contains('ready')) { canvas.classList.add('ready'); document.body.classList.add('live'); }
-    overlay();
+    if (mode === 'intro' || intro) {
+      // I materiali degli oggetti si preparano mentre la matita scrive, così la scelta parte senza scatti
+      if (!warm && Object.values(stage.models).every((o) => o.ready)) { warm = true; stage.renderer.compileAsync(stage.scene, stage.camera).catch(() => {}); }
+      if (intro.leaving && mode === 'intro') choose(false);
+    }
+    if (mode === 'site') {
+      if (!read()) return;
+      const mark = `${scrollY} ${view.section} ${view.explode} ${view.zoom}`;
+      if (mark !== lastMark) { lastMark = mark; changed = now; }
+      stage.adapt(ms, dragging || now - changed < 500 || stage.goal || stage.spin.lengthSq() > 0.01);
+      stage.frame(dt, dragging);
+      overlay();
+    } else if (mode === 'choose') {
+      if (!intro) stage.adapt(ms, false);
+      slots();
+      stage.frame(dt, false);
+    }
+    if (intro) { // la scritta si disegna sopra agli oggetti che stanno comparendo
+      stage.renderer.autoClear = mode === 'intro';
+      if (mode !== 'intro') stage.renderer.clearDepth();
+      intro.frame(Math.min(ms / 1000, 0.12)); // tempo reale anche sui telefoni lenti
+      stage.renderer.autoClear = true;
+      if (intro.done) { intro.dispose(); intro = null; }
+    }
+    if (!canvas.classList.contains('ready') && (mode !== 'site' || stage.model.ready)) { canvas.classList.add('ready'); document.body.classList.add('live'); }
   });
+  await failed;
 }
 
 // Carosello dei lavori: scorrimento nativo, con le foto laterali che ruotano e si allontanano

@@ -1,33 +1,43 @@
-// Avvia subito il calcolo delle mesh, mentre il resto della pagina si carica ancora.
-// Tre thread in parallelo, poi uno per lo stampo; i risultati pronti prima della scena restano in coda.
+// Calcolo delle mesh su tre thread, con una coda. Prima le bozze dei tre oggetti, che bastano per la scelta;
+// quando un oggetto viene scelto, le sue mesh fini e il suo stampo passano davanti a tutto.
+import { OBJECTS } from './objects.js';
+
 export function startMeshing(small) {
-  const batches = [
-    [{ name: 'rim', part: 'rim', h: 0.02 }],
-    [{ name: 'plate', part: 'plate', h: 0.0145 }],
-    [
-      { name: 'pad', part: 'pad', h: 0.012 },
-      { name: 'rimWire', part: 'rim', h: 0.075 },
-      { name: 'plateWire', part: 'plate', h: 0.07 },
-      { name: 'padWire', part: 'pad', h: 0.08 },
-      { name: 'mouldBack', part: 'mouldBack', h: 0.05, edges: true }, // bozza leggera, poi sostituita da quella fine
-      { name: 'mouldFront', part: 'mouldFront', h: small ? 0.04 : 0.03, edges: true },
-    ],
-    [{ name: 'mouldBack', part: 'mouldBack', h: small ? 0.025 : 0.022, edges: true }], // il lato con la cavità in vista
-  ];
-  const source = { queue: [], error: null, onmesh: null, onerror: null };
-  // La cavità dello stampo è la più pesante: parte quando il volante è pronto, per non rallentare l'apertura
-  const later = batches.pop(), need = new Set(['rim', 'plate', 'pad']);
-  const run = (batch) => {
-    let left = batch.length;
-    const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-    worker.onerror = (e) => { source.error = e; source.onerror?.(e); };
-    worker.onmessage = ({ data }) => {
-      if (source.onmesh) source.onmesh(data); else source.queue.push(data);
-      if (need.delete(data.name) && !need.size) run(later);
-      if (--left === 0) worker.terminate();
-    };
-    worker.postMessage(batch);
+  const source = { queue: [], error: null, onmesh: null, onerror: null, request };
+  const jobs = [], asked = new Set();
+  const list = (id, kind, key) => Object.entries(OBJECTS[id].parts).map(([part, d]) => ({ id, part, kind, h: d[key] }));
+
+  const ids = Object.keys(OBJECTS);
+  for (const id of ids) jobs.push(...list(id, 'draft', 'draft'));
+  for (const id of ids) jobs.push(...list(id, 'wire', 'wire'));
+
+  function request(id) {
+    if (asked.has(id)) return;
+    asked.add(id);
+    const mine = jobs.filter((j) => j.id === id), rest = jobs.filter((j) => j.id !== id);
+    jobs.length = 0;
+    jobs.push(...mine,
+      { id, part: 'mouldBack', kind: 'mould', h: 0.05 }, // bozza leggera, poi sostituita da quella fine
+      { id, part: 'mouldFront', kind: 'mould', h: small ? 0.04 : 0.03 },
+      ...list(id, 'fine', 'fine'),
+      { id, part: 'mouldBack', kind: 'mould', h: small ? 0.025 : 0.022, final: true }, ...rest);
+    pool.forEach(feed);
+  }
+
+  const feed = (slot) => {
+    if (slot.busy || !jobs.length) return;
+    slot.busy = true;
+    slot.worker.postMessage(jobs.shift());
   };
-  batches.forEach(run);
+  const pool = [0, 1, 2].map(() => {
+    const slot = { busy: false, worker: new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }) };
+    slot.worker.onerror = (e) => { source.error = e; source.onerror?.(e); };
+    slot.worker.onmessage = ({ data }) => {
+      slot.busy = false; feed(slot);
+      if (source.onmesh) source.onmesh(data); else source.queue.push(data);
+    };
+    return slot;
+  });
+  pool.forEach(feed);
   return source;
 }

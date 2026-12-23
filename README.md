@@ -6,7 +6,7 @@
 
 ## Che cos'è
 
-Una proposta di landing page per Wooltech, che si occupa di modellazione 3D e progettazione stampi. Al centro c'è un volante 3D che si può ruotare, sezionare e smontare. Scorrendo la pagina diventa nuvola di punti, reticolo, superfici e infine stampo.
+Una proposta di landing page per Wooltech, che si occupa di modellazione 3D e progettazione stampi. Al centro c'è un oggetto 3D, da scegliere fra tre, che si può ruotare, sezionare e smontare. Scorrendo la pagina diventa nuvola di punti, reticolo, superfici e infine stampo.
 
 Struttura, grafica e codice sono nuovi. Dal sito attuale vengono i contenuti di partenza e le immagini dei lavori.
 
@@ -34,7 +34,9 @@ Poi apri <http://localhost:8000>.
 | Percorso | Contenuto |
 | --- | --- |
 | `index.html`, `css/style.css` | Pagina e stile |
-| `js/sdf.js` | Forma del volante e dello stampo, come funzioni di distanza |
+| `js/objects.js` | I tre oggetti: pezzi, posizioni e testi |
+| `js/sdf.js`, `js/shapes.js` | Forme dei tre oggetti e cavità degli stampi, come funzioni di distanza |
+| `js/intro.js` | Apertura: la matita che scrive il nome |
 | `js/mould.js` | Portastampo: piastre, colonne, estrattori, raccordi |
 | `js/source.js`, `js/worker.js`, `js/mesher.js` | Calcolo dei triangoli nel browser, su tre thread separati |
 | `js/stage.js` | Scena 3D, materiali, tagli e animazioni |
@@ -42,7 +44,9 @@ Poi apri <http://localhost:8000>.
 | `vendor/three/` | Three.js 0.186.0, ridotto alle classi usate (licenza MIT) |
 | `assets/fonts/` | Archivo (licenza SIL OFL) |
 
-Il volante non è un file CAD: è un modello dimostrativo ispirato a un lavoro di Wooltech. Le cavità dello stampo si ottengono sottraendo il volante ai due blocchi. Non è un progetto di stampo reale.
+All'apertura una matita scrive il nome, poi si sceglie uno di tre oggetti: volante sportivo, volante a razze doppie o schiuma di un sedile da corsa. Il resto della pagina usa l'oggetto scelto. Chi arriva con un link a una sezione (per esempio `#ispezione`) salta l'apertura.
+
+Non sono file CAD ma modelli dimostrativi. I volanti sono ispirati a lavori di Wooltech; lo schiumato riprende la tipologia dei sedili da corsa, senza copiare un modello o un marchio. Le cavità degli stampi si ottengono sottraendo il pezzo ai due blocchi. Non sono progetti di stampo reali.
 
 Comandi: trascina per ruotare, disegna un arco attorno al centro per sterzare, tocca due volte per raddrizzare. Con il visualizzatore selezionato, le frecce ruotano, `+`/`-` cambiano lo zoom e `0` raddrizza. A schermo intero funzionano anche rotella e pizzico; `Esc` chiude.
 

@@ -1,15 +1,15 @@
-// Volante e stampo descritti come campi di distanza (SDF).
+// Volante sportivo descritto come campi di distanza (SDF), più le funzioni di base usate dagli altri pezzi.
 // Unità arbitrarie: raggio della corona circa 1.72. Asse Z verso chi guida.
 
 const { abs, min, max, hypot, atan2, PI } = Math;
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const step = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; };
-const smax = (a, b, k) => -smin(-a, -b, k);
+export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export const step = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+export const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; };
+export const smax = (a, b, k) => -smin(-a, -b, k);
 const DEG = PI / 180;
 
 // Poligono simmetrico rispetto a X=0, dato come semiprofilo aperto (dall'asse all'asse).
-function halfPolygon(points) {
+export function halfPolygon(points) {
   const n = points.length;
   return (x, y) => {
     x = abs(x);
@@ -29,7 +29,7 @@ function halfPolygon(points) {
   };
 }
 
-function roundedSlab(d2, dz, r) {
+export function roundedSlab(d2, dz, r) {
   const a = d2 + r, b = dz + r;
   return min(max(a, b), 0) + hypot(max(a, 0), max(b, 0)) - r;
 }
@@ -81,32 +81,4 @@ export function pad(x, y, z) {
 }
 
 // Per la cavità il pezzo è pieno: fughe chiuse e niente fori, che si lavorano dopo.
-const solid = (x, y, z) => min(smin(rim(x, y, z), plate(x, y, z, false), 0.1), pad(x, y, z)) - 0.012;
-
-const block = (x, y) => max(abs(x), abs(y)) - 2.3;
-const post = (x, y) => hypot(abs(x) - 2.0, abs(y) - 2.0);
-
-// Piastre con la cavità; il resto del portastampo è in mould.js
-export function mouldBack(x, y, z) {
-  let d = max(block(x, y), z, -0.95 - z);
-  if (d < 0.3) {
-    let s = solid(x, y, z);
-    if (z > -0.12) s = min(s, solid(x, y, z - 0.06)); // sopra il pezzo non resta acciaio: il lato mobile è senza sottosquadri
-    d = max(d, -s);
-  }
-  return d;
-}
-
-export function mouldFront(x, y, z) {
-  let d = max(block(x, y), -z, z - 0.72);
-  if (d < 0.3) d = max(d, -solid(x, y, z), 0.15 - post(x, y), -max(hypot(x, y - 0.05) - 0.06, 0.02 - z));
-  return d;
-}
-
-export const PARTS = {
-  rim: { f: rim, smooth: true, box: [-2, -2, -0.32, 2, 2, 0.32] },
-  plate: { f: plate, smooth: true, box: [-1.45, -1.45, -0.7, 1.45, 0.75, 0.1] },
-  pad: { f: pad, smooth: true, box: [-0.75, -0.7, -0.12, 0.75, 0.6, 0.12] },
-  mouldBack: { f: mouldBack, box: [-2.4, -2.4, -1.05, 2.4, 2.4, 0.1] },
-  mouldFront: { f: mouldFront, box: [-2.4, -2.4, -0.1, 2.4, 2.4, 0.82] },
-};
+export const solid = (x, y, z) => min(smin(rim(x, y, z), plate(x, y, z, false), 0.1), pad(x, y, z)) - 0.012;

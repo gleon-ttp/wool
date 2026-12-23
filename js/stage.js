@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three/three.js';
 import { buildMould } from './mould.js';
+import { OBJECTS } from './objects.js';
 
 const SCAN = 0x2417f2; // luce dello scanner: punti, reticolo, facce di sezione
 const SEAMS = [54, 84, 96, 126, 207, 333].map((d) => (d * Math.PI) / 180);
@@ -58,9 +59,9 @@ const zebra = () => analysis(`
   gl_FragColor = vec4(mix(vec3(0.012), vec3(0.88), band), 1.0);`);
 
 // Angolo di sformo rispetto alla direzione di apertura (asse Z del pezzo).
-const draft = () => analysis(`
-  float deg = degrees(asin(clamp(abs(normalize(vO).z), 0.0, 1.0)));
-  vec3 c = deg < 1.0 ? vec3(0.78, 0.035, 0.05) : deg < 5.0 ? vec3(0.42, 0.42, 0.44) : (vO.z > 0.0 ? vec3(0.93, 0.62, 0.12) : vec3(0.1, 0.27, 0.86));
+const draft = (axis) => analysis(`
+  float deg = degrees(asin(clamp(abs(normalize(vO).${axis}), 0.0, 1.0)));
+  vec3 c = deg < 1.0 ? vec3(0.78, 0.035, 0.05) : deg < 5.0 ? vec3(0.42, 0.42, 0.44) : (vO.${axis} > 0.0 ? vec3(0.93, 0.62, 0.12) : vec3(0.1, 0.27, 0.86));
   gl_FragColor = vec4(c * lit, 1.0);`);
 
 function grain(material, scale, amount) {
@@ -120,6 +121,41 @@ function crispText(material) {
 const QZ = (a) => new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), a);
 const turnOf = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
+// Punti distribuiti in modo uniforme sulla superficie, qualunque sia la finezza della mesh
+function scatter({ position: p, index }, count) {
+  const areas = new Float32Array(index.length / 3), out = new Float32Array(count * 3);
+  let sum = 0;
+  const at = (i, k) => p[index[i] * 3 + k];
+  for (let i = 0; i < areas.length; i++) {
+    const t = i * 3, u = [0, 1, 2].map((k) => at(t + 1, k) - at(t, k)), v = [0, 1, 2].map((k) => at(t + 2, k) - at(t, k));
+    areas[i] = sum += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
+  }
+  for (let n = 0, i = 0; n < count; n++) {
+    const want = ((n + Math.random()) / count) * sum;
+    while (i < areas.length - 1 && areas[i] < want) i++;
+    let a = Math.random(), b = Math.random();
+    if (a + b > 1) { a = 1 - a; b = 1 - b; }
+    for (let k = 0; k < 3; k++) out[n * 3 + k] = at(i * 3, k) * (1 - a - b) + at(i * 3 + 1, k) * a + at(i * 3 + 2, k) * b + (Math.random() - 0.5) * 0.012;
+  }
+  return out;
+}
+
+// Un oggetto della scelta, con i suoi livelli
+class Model {
+  constructor(id) {
+    this.id = id; this.def = OBJECTS[id];
+    this.turn = new THREE.Group(); // rotazione complessiva
+    this.body = new THREE.Group(); this.turn.add(this.body);
+    this.groups = {}; // un gruppo per pezzo, così l'esploso muove tutti i livelli insieme
+    for (const n in this.def.parts) { this.groups[n] = new THREE.Group(); this.body.add(this.groups[n]); }
+    this.layers = { solid: [], caps: [], wire: [], wireCaps: [], points: [] };
+    this.skin = {}; this.parts = {}; this.mould = null;
+    this.ghost = new THREE.Group(); this.ghost.scale.z = -1; this.ghost.position.z = -4.0; this.ghost.visible = false;
+    this.yaw = -0.5; this.size = 0; this.turn.scale.setScalar(0.0001);
+  }
+  get ready() { return Object.keys(this.skin).length === Object.keys(this.def.parts).length; }
+}
+
 export class Stage {
   constructor(canvas, { small, reduced }) {
     this.canvas = canvas; this.small = small; this.reduced = reduced;
@@ -133,8 +169,6 @@ export class Stage {
     key.position.set(-3, 5, 6); this.scene.add(key);
     this.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 80);
 
-    this.turn = new THREE.Group();   // rotazione complessiva
-    this.scene.add(this.turn);
     // turn = user * base: user è la rotazione data dal dito, base la posa della sezione
     this.user = new THREE.Quaternion();
     this.pose = V(0, 0, 0);
@@ -146,7 +180,6 @@ export class Stage {
     this.now = { dist: 14, ox: 0, oy: 0, explode: 0, mould: 0, front: 0, back: 0, part: 0, eject: 0, wall: 1, solid: 1 };
     this.planes = {}; // un piano di taglio per livello
     for (const n of ['solid', 'points', 'wire']) this.planes[n] = new THREE.Plane(V(0, 1, 0), 99);
-    this.parts = {};
     this.touched = false; this.time = 0; this.fresh = true;
     this.rest = 0; this.pace = 16; this.count = 0; this.quality = 1; this.idle = 16; this.slow = 0;
     this.fly = { join: { value: 1 }, clock: { value: 0 } };
@@ -161,8 +194,12 @@ export class Stage {
       rim: grain(std({ color: 0x2b2c30, roughness: 0.4 }), 150, 0.22),
       plate: std({ color: 0x3b3c40, roughness: 0.38, metalness: 0.45 }),
       pad: grain(std({ color: 0x17181a, roughness: 0.5 }), 170, 0.16),
+      metal: std({ color: 0xc3c7cc, roughness: 0.24, metalness: 0.92 }),
+      chrome: std({ color: 0xe6e9ec, roughness: 0.12, metalness: 1 }),
+      foam: grain(std({ color: 0xcbb988, roughness: 0.95, envMapIntensity: 0.55 }), 95, 0.42),
+      foamDark: grain(std({ color: 0xb9a676, roughness: 0.95, envMapIntensity: 0.55 }), 95, 0.42),
       cap: new THREE.MeshBasicMaterial({ color: SCAN, side: THREE.BackSide, clippingPlanes: a, toneMapped: false }),
-      zebra: zebra(), draft: draft(),
+      zebra: zebra(), draft: draft('z'), draftY: draft('y'),
       wire: new THREE.LineBasicMaterial({ color: SCAN, transparent: true, opacity: 0.75, toneMapped: false }),
       hidden: new THREE.MeshBasicMaterial({ color: 0xd3d4d5, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2, toneMapped: false }),
       points: scatteredPoints(new THREE.PointsMaterial({ color: SCAN, size: this.small ? 0.024 : 0.018, transparent: true, clippingPlanes: b, toneMapped: false }), this.fly),
@@ -171,15 +208,28 @@ export class Stage {
       thread: std({ color: 0xc4c7cd, roughness: 0.8 }),
       name: crispText(new THREE.MeshBasicMaterial({ color: 0xb4beff, transparent: true, clippingPlanes: a, toneMapped: false })),
     };
-    this.mats.zebra.clippingPlanes = this.mats.draft.clippingPlanes = a;
+    this.mats.zebra.clippingPlanes = this.mats.draft.clippingPlanes = this.mats.draftY.clippingPlanes = a;
     this.mats.wire.clippingPlanes = this.mats.hidden.clippingPlanes = c;
 
-    this.groups = {}; // un gruppo per pezzo, così l'esploso muove tutti i livelli insieme
-    for (const n of ['rim', 'plate', 'pad']) { this.groups[n] = new THREE.Group(); this.turn.add(this.groups[n]); }
-    this.layers = { solid: [], caps: [], wire: [], wireCaps: [], points: [] };
-    this.mould = buildMould();
-    this.turn.add(this.mould.front, this.mould.back);
-    this.wall(); this.wordmark();
+    this.models = {};
+    this.wall();
+    for (const id in OBJECTS) {
+      const m = this.models[id] = new Model(id);
+      this.scene.add(m.turn); this.wallGroup.add(m.ghost);
+    }
+    this.use(Object.keys(OBJECTS)[0]);
+    this.wordmark();
+  }
+
+  // L'oggetto su cui agiscono rotazione, tagli e animazioni
+  use(id) { this.model = this.models[id]; this.turn = this.model.turn; }
+
+  select(id) {
+    this.use(id);
+    const m = this.model, full = Math.PI * 2;
+    this.pose.set(m.turn.rotation.x, m.yaw - Math.round((m.yaw + 0.5) / full) * full, m.def.tilt[2]);
+    this.user.identity(); this.spin.set(0, 0, 0); this.goal = null; this.touched = false;
+    this.view.stage = 'hero';
   }
 
   // Cuciture lungo le giunzioni del rivestimento
@@ -200,7 +250,8 @@ export class Stage {
       m.makeBasis(x.clone().multiplyScalar(-1), along, up).setPosition(p); // punti di traverso alla giunzione
       im.setMatrixAt(i, m);
     });
-    this.groups.rim.add(im); this.layers.solid.push(im);
+    const M = this.models.sportivo;
+    M.groups.rim.add(im); M.layers.solid.push(im);
   }
 
   // Nome sulla cover, scritto con il carattere del sito.
@@ -216,7 +267,8 @@ export class Stage {
     this.mats.name.map = tex;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.122), this.mats.name);
     m.position.set(0, 0.17, 0.053);
-    this.groups.pad.add(m); this.layers.solid.push(m);
+    const M = this.models.sportivo;
+    M.groups.pad.add(m); M.layers.solid.push(m);
   }
 
   wall() {
@@ -227,47 +279,50 @@ export class Stage {
     this.grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x85888d, transparent: true, opacity: 0.45 }));
     this.wallGroup = new THREE.Group();
     this.wallGroup.add(this.grid);
-    this.ghost = new THREE.Group();
-    this.ghost.scale.z = -1; this.ghost.position.z = -4.0;
-    this.wallGroup.add(this.ghost);
     this.scene.add(this.wallGroup);
   }
 
-  // Pronto quando ci sono i tre pezzi del volante; reticolo e stampo arrivano dopo.
-  load(source) {
-    return new Promise((resolve, reject) => {
-      const need = new Set(['rim', 'plate', 'pad']);
+  listen(source) {
+    return new Promise((_, reject) => {
       source.onerror = reject;
-      source.onmesh = (m) => { this.receive(m); need.delete(m.name); if (!need.size) resolve(); };
+      source.onmesh = (m) => this.receive(m);
       if (source.error) reject(source.error);
       source.queue.splice(0).forEach(source.onmesh);
     });
   }
 
   receive(m) {
-    const add = (group, obj, layer) => { group.add(obj); this.layers[layer].push(obj); };
-    if (m.name.startsWith('mould')) {
-      const mesh = new THREE.Mesh(geometry(m), this.mould.mats.steel);
-      mesh.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(m.edges, 3)), this.mould.mats.edge));
-      const draft = this.parts[m.name];
-      if (draft) { draft.removeFromParent(); draft.geometry.dispose(); draft.children[0].geometry.dispose(); }
-      this.parts[m.name] = mesh; this.mould[m.name === 'mouldBack' ? 'back' : 'front'].add(mesh);
-    } else if (m.name.endsWith('Wire')) {
-      const n = m.name.slice(0, -4), solid = geometry(m), lines = new THREE.BufferGeometry();
+    const M = this.models[m.id], group = M.groups[m.part], def = M.def.parts[m.part];
+    const add = (obj, layer) => { group.add(obj); M.layers[layer].push(obj); };
+    if (m.kind === 'mould') {
+      const old = M.parts[m.part];
+      if (old?.userData.final) return;
+      if (!M.mould) { M.mould = buildMould(M.def.mould); M.turn.add(M.mould.front, M.mould.back); }
+      const mesh = new THREE.Mesh(geometry(m), M.mould.mats.steel);
+      mesh.userData.final = m.final;
+      mesh.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(m.edges, 3)), M.mould.mats.edge));
+      if (old) { old.removeFromParent(); old.geometry.dispose(); old.children[0].geometry.dispose(); }
+      M.parts[m.part] = mesh; M.mould[m.part === 'mouldBack' ? 'back' : 'front'].add(mesh);
+    } else if (m.kind === 'wire') {
+      const solid = geometry(m), lines = new THREE.BufferGeometry();
       lines.setAttribute('position', solid.getAttribute('position'));
       lines.setIndex(new THREE.BufferAttribute(m.wire, 1));
-      add(this.groups[n], new THREE.LineSegments(lines, this.mats.wire), 'wire');
-      add(this.groups[n], new THREE.Mesh(solid, this.mats.hidden), 'wire');
-      add(this.groups[n], new THREE.Mesh(solid, this.mats.wireCap), 'wireCaps');
+      add(new THREE.LineSegments(lines, this.mats.wire), 'wire');
+      add(new THREE.Mesh(solid, this.mats.hidden), 'wire');
+      add(new THREE.Mesh(solid, this.mats.wireCap), 'wireCaps');
+    } else if (M.skin[m.part]) {
+      // La mesh fine prende il posto della bozza
+      if (m.kind !== 'fine') return;
+      const g = geometry(m), old = M.skin[m.part][0].geometry;
+      for (const o of M.skin[m.part]) o.geometry = g;
+      old.dispose();
     } else {
-      const g = geometry(m), mesh = new THREE.Mesh(g, this.mats[m.name]);
-      mesh.userData.part = m.name;
-      add(this.groups[m.name], mesh, 'solid');
-      add(this.groups[m.name], new THREE.Mesh(g, this.mats.cap), 'caps');
-      const share = { rim: 17000, plate: 8300, pad: 2000 }[m.name] / (m.position.length / 3); // densità dei punti indipendente dalla mesh
-      const cloud = new THREE.BufferGeometry(), src = m.position, keep = [];
-      for (let i = 0; i < src.length; i += 3) if (Math.random() < share) keep.push(...[0, 1, 2].map((k) => src[i + k] + (Math.random() - 0.5) * 0.016));
-      cloud.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
+      const g = geometry(m), mesh = new THREE.Mesh(g, this.mats[def.mat]), cap = new THREE.Mesh(g, this.mats.cap), ghost = new THREE.Mesh(g, this.mats.ghost);
+      mesh.userData = { mat: def.mat, draft: def.axis === 'y' ? 'draftY' : 'draft' };
+      add(mesh, 'solid'); add(cap, 'caps'); M.ghost.add(ghost);
+      M.skin[m.part] = [mesh, cap, ghost];
+      const cloud = new THREE.BufferGeometry(), keep = scatter(m, def.points);
+      cloud.setAttribute('position', new THREE.BufferAttribute(keep, 3));
       const fly = new Float32Array((keep.length / 3) * 4);
       for (let i = 0, j = 0; i < keep.length; i += 3, j += 4) {
         // Verso l'esterno rispetto al centro, con una parte casuale su tutti gli assi
@@ -278,9 +333,12 @@ export class Stage {
       cloud.setAttribute('fly', new THREE.BufferAttribute(fly, 4));
       const points = new THREE.Points(cloud, this.mats.points);
       points.frustumCulled = false;
-      add(this.groups[m.name], points, 'points');
-      this.ghost.add(new THREE.Mesh(g, this.mats.ghost));
-      if (m.name === 'rim') this.addStitches(g);
+      add(points, 'points');
+      if (m.part === 'rim') this.addStitches(g);
+      if (m.part === 'hub') { // anello cromato sul mozzo
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.478, 0.016, 12, 96), this.mats.chrome);
+        band.position.z = 0.232; add(band, 'solid');
+      }
     }
   }
 
@@ -368,7 +426,7 @@ export class Stage {
   }
 
   look(name) {
-    const [x, y] = { fronte: [0, 0], retro: [0, Math.PI], lato: [0, -Math.PI / 2], tre: [-0.3, -0.62] }[name];
+    const px = this.model.def.tilt[0], [x, y] = { fronte: [px * 0.3, 0], retro: [0, Math.PI], lato: [0, -Math.PI / 2], tre: [-0.3 + px, -0.62] }[name];
     this.goal = new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, 0));
     this.spin.set(0, 0, 0); this.touched = true;
   }
@@ -382,11 +440,14 @@ export class Stage {
     const v = this.view, n = this.now, still = this.reduced;
     this.time += dt;
     const k = still || this.fresh ? 1e4 : 5; // al primo fotogramma si parte già in posizione
-    const { stage, t } = v;
+    const { stage, t } = v, M = this.model, def = M.def, groups = M.groups;
+    this.arrange(dt, k);
+    if (stage === 'choose') return;
 
+    const [px, py, pz] = def.tilt;
     const pose = {
-      hero: [-0.16, -0.5, -0.05], scan: [-0.12, 0.42 - t * 0.5, 0], explode: [-0.28, -0.75 - t * 0.35, 0],
-      mould: [0.32, -0.98 + t * 0.04, 0], inspect: [-0.3, -0.62, 0],
+      hero: [-0.16 + px, -0.5 + py, -0.05 + pz], scan: [-0.12 + px, 0.42 - t * 0.5, pz * 0.4], explode: [-0.28 + px, -0.75 - t * 0.35, 0],
+      mould: [0.32, -0.98 + t * 0.04, 0], inspect: [-0.3 + px, -0.62, pz],
     }[stage];
     const sway = still || this.touched ? 0 : Math.sin(this.time * 0.5) * 0.09;
     // Finché il volante intero sta svanendo o ricomparendo, posa e inquadratura restano quelle dell'apertura
@@ -416,7 +477,7 @@ export class Stage {
 
     // Inquadratura
     const [w, h] = [this.size.x, this.size.y];
-    const span = { hero: 4.15, scan: 4.4, explode: 5, mould: 9.8, inspect: 4.9 }[stage] / v.fit;
+    const span = { hero: 4.15, scan: 4.4, explode: 5, mould: 9.8, inspect: 4.9 }[stage] / v.fit / (stage === 'mould' ? 1 : def.fit);
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const room = Math.min(1, (w / h) * (1 - Math.abs(v.shift[0]) * 1.1));
     const dist = (span / (2 * tan * room)) / v.zoom;
@@ -431,19 +492,25 @@ export class Stage {
     const ex = stage === 'explode' ? ease(0.05, 0.45, t) : stage === 'inspect' ? v.explode : 0;
     n.explode = damp(n.explode, ex, k * 1.3, dt);
     // Stampo: si chiude sul pezzo, si riapre con il pezzo nel lato mobile, poi gli estrattori lo spingono fuori
-    const M = this.mould, on = stage === 'mould' && this.parts.mouldBack && this.parts.mouldFront;
+    const mould = M.mould, whole = !!(M.parts.mouldBack && M.parts.mouldFront), on = stage === 'mould' && whole;
     const shut = 1 - ease(0, 0.3, t), open = ease(0.36, 0.64, t), push = ease(0.67, 0.79, t), out = ease(0.8, 0.93, t);
     const go = (name, to) => { n[name] = damp(n[name], to, k * 0.8, dt); };
     n.mould = damp(n.mould, on ? 1 : 0, k, dt);
     go('front', on ? 2.5 * shut + 2.95 * open : 3); go('back', on ? -1.5 * (shut + open) : -2);
     go('eject', on ? 0.42 * push * (1 - out) : 0);
     go('part', on ? -1.5 * open + 0.42 * push + 0.55 * out : 0);
-    M.front.visible = M.back.visible = n.mould > 0.02 && !!this.parts.mouldBack && !!this.parts.mouldFront;
-    M.front.position.z = n.front + (1 - n.mould) * 9; M.back.position.z = n.back - (1 - n.mould) * 9;
-    M.ejector.position.z = n.eject;
-    this.groups.pad.position.z = n.part + n.explode * 1.25;
-    this.groups.rim.position.z = n.part;
-    this.groups.plate.position.z = n.part - n.explode * 1.1;
+    if (mould) {
+      mould.front.visible = mould.back.visible = n.mould > 0.02 && whole;
+      mould.front.position.z = n.front + (1 - n.mould) * 9; mould.back.position.z = n.back - (1 - n.mould) * 9;
+      mould.ejector.position.z = n.eject;
+    }
+    M.body.position.y = (def.rise || 0) * (1 - n.mould);
+    M.body.position.z = def.lift * (1 - n.mould) + n.part;
+    M.body.rotation.y = def.mould.foam ? Math.PI * n.mould : 0; // la schiuma si stampa a faccia in giù
+    for (const p in groups) {
+      groups[p].position.fromArray(def.parts[p].move).multiplyScalar(n.explode);
+      groups[p].scale.setScalar(def.mould.only && def.mould.only !== p ? Math.max(1 - n.mould * 1.05, 0.0001) : 1); // nello stampo entra un pezzo solo
+    }
 
     // Quanto si vede il volante intero nel passaggio con i puntini sparsi.
     // Nel resto della scansione è zero, così risalendo non ricompare mai.
@@ -457,17 +524,65 @@ export class Stage {
     this.grid.material.opacity = 0.18 + 0.3 * n.wall;
     this.wallGroup.quaternion.setFromEuler(new THREE.Euler(-0.1, -0.24, 0.05));
     const plain = !v.section && n.explode < 0.02;
-    this.ghost.visible = n.wall > 0.5 && plain && !this.small && stage === 'hero';
-    this.ghost.quaternion.copy(this.turn.quaternion);
-    this.ghost.quaternion.x *= -1; this.ghost.quaternion.y *= -1;
+    for (const id in this.models) this.models[id].ghost.visible = false;
+    M.ghost.visible = def.ghost && n.wall > 0.5 && plain && !this.small && stage === 'hero';
+    M.ghost.quaternion.copy(this.turn.quaternion);
+    M.ghost.quaternion.x *= -1; M.ghost.quaternion.y *= -1;
 
     this.renderer.render(this.scene, this.camera);
     this.fresh = false;
   }
 
+  // Scelta iniziale: i tre oggetti ruotano piano, ognuno sopra la sua voce.
+  // Dopo la scelta quello preso va al suo posto e gli altri rimpiccioliscono fino a sparire.
+  arrange(dt, k) {
+    const v = this.view, n = this.now, choosing = v.stage === 'choose';
+    const tan = Math.tan((this.camera.fov * Math.PI) / 360), [w, h] = [this.size.x, this.size.y];
+    if (choosing) {
+      n.dist = damp(n.dist, 15, k, dt); n.ox = damp(n.ox, 0, k, dt); n.oy = damp(n.oy, 0, k, dt);
+      Object.assign(n, { solid: 1, explode: 0, mould: 0, part: 0, eject: 0, front: 3, back: -2, wall: damp(n.wall, 0, k, dt) });
+    }
+    const unit = (2 * tan * 15) / h;
+    for (const id in this.models) {
+      const m = this.models[id], slot = v.slots?.[id], mine = m === this.model;
+      let size = mine ? 1 : 0;
+      if (choosing) {
+        size = m.ready && slot ? ((slot.size * unit) / 4.15) * m.def.fit * (slot.on ? 1.09 : 1) : 0.0001;
+        if (slot) {
+          const x = (slot.x - w / 2) * unit, y = (h / 2 - slot.y) * unit;
+          if (m.size < 0.01) m.turn.position.set(x, y, 0);
+          m.turn.position.lerp(V(x, y, 0), 1 - Math.exp(-k * dt));
+        }
+        if (!this.reduced) m.yaw += dt * (slot?.on ? 0.95 : 0.45);
+        const to = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.14 + m.def.tilt[0], m.yaw, m.def.tilt[2]));
+        m.turn.quaternion.slerp(to, 1 - Math.exp(-Math.max(k, 8) * dt));
+        m.body.position.y = m.def.rise || 0; m.body.position.z = m.def.lift; m.body.rotation.y = 0;
+        for (const p in m.groups) { m.groups[p].position.set(0, 0, 0); m.groups[p].scale.setScalar(1); }
+        if (m.mould) m.mould.front.visible = m.mould.back.visible = false;
+      } else if (mine) m.turn.position.multiplyScalar(Math.exp(-k * dt));
+      m.size = damp(m.size, size, k * (size > m.size ? 1 : 1.6), dt);
+      m.turn.scale.setScalar(Math.max(m.size, 0.0001));
+      m.turn.visible = m.size > 0.015;
+      if (choosing || !mine) for (const l in m.layers) for (const o of m.layers[l]) { o.visible = l === 'solid'; if (l === 'solid' && o.userData.mat) o.material = this.mats[o.userData.mat]; }
+    }
+    if (!choosing) return;
+    for (const p in this.planes) this.planes[p].set(V(0, 1, 0), 99);
+    for (const m of this.skins()) m.opacity = 1;
+    for (const id in this.models) this.models[id].ghost.visible = false;
+    this.grid.material.opacity = 0.18;
+    this.wallGroup.quaternion.setFromEuler(new THREE.Euler(-0.1, -0.24, 0.05));
+    this.camera.position.set(0, 0, n.dist);
+    this.camera.setViewOffset(w, h, -n.ox, -n.oy, w, h);
+    this.renderer.render(this.scene, this.camera);
+    this.fresh = false;
+  }
+
+  // Materiali del pezzo finito, che possono svanire insieme
+  skins() { return ['rim', 'plate', 'pad', 'metal', 'chrome', 'foam', 'foamDark', 'thread', 'name'].map((n) => this.mats[n]); }
+
   // Decide quali livelli si vedono e dove passa il taglio
   paint(stage, t, v) {
-    const L = this.layers;
+    const L = this.model.layers;
     const show = (l, on) => { for (const o of l) o.visible = on; };
     let A = 'solid', B = null, y = 0;
     const early = stage === 'scan' && t < 0.54;
@@ -487,7 +602,7 @@ export class Stage {
     const fade = early || stage === 'hero' ? this.now.solid : 1;
     if (early && fade > 0.01) active.add('solid');
     if (stage === 'hero' && fade < 0.99) active.add('points');
-    for (const n of ['rim', 'plate', 'pad', 'thread', 'name']) this.mats[n].opacity = fade > 0.99 ? 1 : fade;
+    for (const m of this.skins()) m.opacity = fade > 0.99 ? 1 : fade;
     this.mats.points.opacity = early || stage === 'hero' ? 1 - fade : 1;
     show(L.solid, active.has('solid')); show(L.points, active.has('points')); show(L.wire, active.has('wire'));
     for (const name in this.planes) {
@@ -497,20 +612,20 @@ export class Stage {
     }
 
     const cutting = stage === 'inspect' && v.section > 0;
-    if (cutting) for (const n of ['solid', 'wire']) this.cut(this.planes[n], -1, 0, 0, 2 - v.section * 2.0);
+    if (cutting) for (const n of ['solid', 'wire']) this.cut(this.planes[n], -1, 0, 0, (this.model.def.half || 2) * (1 - v.section));
     show(L.caps, active.has('solid') && (cutting || B !== null));
     show(L.wireCaps, cutting && active.has('wire'));
 
     const special = stage === 'inspect' && this.mats[v.mode];
     for (const o of L.solid) {
-      if (o.userData.part) o.material = special && v.mode !== 'wire' ? special : this.mats[o.userData.part];
+      if (o.userData.mat) o.material = special && v.mode !== 'wire' ? (v.mode === 'draft' ? this.mats[o.userData.draft] : special) : this.mats[o.userData.mat];
       else if (special && v.mode !== 'wire') o.visible = false;
     }
   }
 
   // Posizione a schermo di un punto del pezzo, per le etichette HTML
   project(part, x, y, z) {
-    const p = V(x, y, z); this.groups[part].localToWorld(p); p.project(this.camera);
+    const p = V(x, y, z); this.model.groups[part].localToWorld(p); p.project(this.camera);
     return [((p.x + 1) / 2) * this.size.x, ((1 - p.y) / 2) * this.size.y];
   }
 }
