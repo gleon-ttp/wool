@@ -1,13 +1,13 @@
 // Apertura: WOOLTECH in 3D, con lo stesso carattere del nome in testata. Ci si avvicina, la scritta si sbriciola
 // negli stessi puntini della scansione, compare la giostra e i puntini si ricompongono da soli nel nome in alto.
-import * as THREE from '../vendor/three/three.js?v=0020b370';
-import { SCAN } from './objects.js?v=0020b370';
+import * as THREE from '../vendor/three/three.js?v=72c5d2bc';
+import { SCAN } from './objects.js?v=72c5d2bc';
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
 const smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
-// Secondi: avvicinamento lento, rincorsa, attesa sulla giostra, ritorno dei puntini, passaggio al testo vero
-const NEAR = 1.1, RUSH = 0.75, SHOW = 1.45, GATHER = 2.1, FADE = 0.3;
-const BOOM = NEAR + RUSH, MELT = 0.14, HOLD = 0.17, // il nome resta un attimo fatto di soli puntini
+// Secondi: corsa verso la scritta, attesa sulla giostra, ritorno dei puntini, passaggio al testo vero
+const BOOM = 2.1, SHOW = 1.45, GATHER = 2.1, FADE = 0.3;
+const MELT = 0.14, HOLD = 0.17, // il nome resta un attimo fatto di soli puntini
   BACK = BOOM + SHOW;
 
 // Contorni di Archivo (peso 700, larghezza 118%, millesimi di em) e posizione di ogni lettera, come nel CSS di .name
@@ -66,7 +66,9 @@ function crease(g, limit = 0.8) {
 
 export class Intro {
   constructor(renderer, environment) {
-    this.renderer = renderer; this.time = 0;
+    this.renderer = renderer;
+    this.air = 0; // da quanto la scritta è sospesa
+    this.go = false; this.time = 0; // la corsa parte solo quando tutto il resto è caricato, così niente la interrompe
     this.place = null; // funzione che restituisce { x, y, size, dot }: inizio, linea di base e corpo del nome in testata, lato di un puntino della scansione, in pixel
     this.scene = new THREE.Scene(); this.scene.environment = environment;
     const key = new THREE.DirectionalLight(0xffffff, 2.6); key.position.set(-4, 5, 5); this.scene.add(key);
@@ -88,7 +90,7 @@ export class Intro {
   get done() { return this.time >= BACK + GATHER + FADE; }
   get leaving() { return this.time > BOOM + HOLD + 0.25; }
   get landed() { return this.time > BACK + GATHER; }
-  skip() { this.time = Math.max(this.time, BOOM + MELT); }
+  skip() { this.go = true; this.time = Math.max(this.time, BOOM + MELT); }
 
   build() {
     const home = [], seat = [], rand = [], near = [], R = Math.random, step = 0.0075;
@@ -97,7 +99,10 @@ export class Intro {
       shape.holes = holes;
       const g = new THREE.ExtrudeGeometry(shape, { depth: DEPTH - 0.024, curveSegments: 28, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelOffset: -0.012, bevelSegments: 4 });
       const m = new THREE.Mesh(crease(g.index ? g.toNonIndexed() : g), this.ink);
-      m.position.set(x - WIDTH / 2, -CAP / 2, 0.012 - DEPTH / 2); this.word.add(m);
+      m.geometry.computeBoundingBox();
+      const half = m.geometry.boundingBox.max.x / 2; // ogni lettera ondeggia attorno al proprio centro
+      m.geometry.translate(-half, -CAP / 2, 0.012 - DEPTH / 2);
+      m.userData.x = x - WIDTH / 2 + half; this.word.add(m);
       // Puntini sparsi in modo uniforme, come sulla nuvola del volante
       const rings = [shape, ...holes].map((s) => s.getPoints(14));
       const inside = (px, py) => {
@@ -178,25 +183,31 @@ export class Intro {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const fill = (part) => WIDTH / (part * 2 * this.tan * this.camera.aspect); // distanza a cui la scritta occupa quella parte di larghezza
-    this.far = fill(0.5); this.mid = fill(0.86); this.close = fill(1) * (w < h ? 0.8 : 0.66 * w / h) / WIDTH; // una lettera riempie lo schermo
+    this.far = fill(w < h ? 0.66 : 0.54); this.close = fill(1) * (w < h ? 0.8 : 0.66 * w / h) / WIDTH; // una lettera riempie lo schermo
   }
 
   frame(dt) {
-    this.time += dt;
+    this.air += dt;
+    if (this.go) this.time += dt;
     const t = this.time, u = this.dust.uniforms, boom = t - BOOM;
-    // Ci si avvicina piano, poi di colpo dentro la scritta
-    const a = 1 - (1 - clamp01(t / NEAR)) ** 2.4, b = clamp01((t - NEAR) / RUSH), open = Math.max(boom - HOLD, 0);
-    // La rincorsa ingrandisce sempre più in fretta fino a toccare la T, e non si ferma: si continua a entrare mentre si sbriciola
-    const zoom = Math.log(this.mid / this.close), push = boom > 0 ? 0.42 * (1 - Math.exp(-boom / 0.09)) : 0;
-    const dist = b > 0 ? this.mid * Math.exp(-zoom * b ** 2.2 - push) : 1 / ((1 / this.far) * (1 - a) + (1 / this.mid) * a);
-    const aim = AIM * smooth(b * 1.5);
-    this.word.position.x = -aim;
-    this.word.rotation.set(-0.16 * (1 - a), -0.55 * (1 - a), 0);
+    // Un solo movimento continuo: parte da ferma, accelera senza mai rallentare e oltre il contatto si continua a entrare
+    const c = clamp01(t / BOOM), open = Math.max(boom - HOLD, 0), zoom = Math.log(this.far / this.close);
+    const speed = (zoom * (0.12 * 1.5 + 0.88 * 3.6)) / BOOM, push = boom > 0 ? 0.42 * (1 - Math.exp((-boom * speed) / 0.42)) : 0;
+    const dist = this.far * Math.exp(-zoom * (0.12 * c ** 1.5 + 0.88 * c ** 3.6) - push);
+    const aim = AIM * smooth((c - 0.3) / 0.55);
+    // Sospesa nel vuoto: la scritta e ogni lettera galleggiano, e si raddrizzano man mano che ci si arriva addosso
+    const f = this.air, loose = 1 - smooth((c - 0.25) / 0.6);
+    this.word.position.set(-aim, Math.sin(f * 0.8) * 0.07 * loose, 0);
+    this.word.rotation.set((-0.1 + Math.sin(f * 0.62 + 1) * 0.07) * loose, (-0.34 + Math.sin(f * 0.47) * 0.16) * loose, Math.sin(f * 0.55 + 2) * 0.02 * loose);
+    this.word.children.forEach((m, i) => {
+      const p = i * 1.7;
+      m.position.set(m.userData.x, Math.sin(f * 1.05 + p) * 0.032 * loose, Math.sin(f * 0.8 + p * 1.6) * 0.14 * loose);
+      m.rotation.set(Math.sin(f * 0.9 + p * 1.3) * 0.09 * loose, Math.sin(f * 0.7 + p) * 0.13 * loose, Math.sin(f * 0.75 + p * 0.7) * 0.03 * loose);
+    });
     // Il solido svanisce mentre al suo posto restano i puntini, poi la nuvola si apre
     this.word.visible = boom < MELT; this.dots.visible = boom >= 0;
     this.melt.value = clamp01(boom / MELT);
-    const kick = open > 0 ? Math.max(1 - open / 0.35, 0) * 0.006 * dist : 0;
-    this.camera.position.set(Math.sin(t * 90) * kick, Math.cos(t * 75) * kick, dist);
+    this.camera.position.set(0, 0, dist);
     this.camera.updateMatrixWorld();
     if (boom >= 0) {
       const px = this.renderer.getPixelRatio(), unit = (2 * this.tan * dist) / this.h, back = clamp01((t - BACK) / GATHER);
@@ -208,8 +219,14 @@ export class Intro {
       u.px.value = px;
       u.logo.value.set((l.x - this.w / 2) * unit, (this.h / 2 - l.y) * unit, l.size * unit);
       u.dotSize.value = l.dot;
-      u.fade.value = 1 - clamp01((t - BACK - GATHER) / FADE);
+      u.fade.value = clamp01(boom / 0.08) * (1 - clamp01((t - BACK - GATHER) / FADE));
     }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  // Carica i puntini sulla scheda grafica prima che servano
+  prime() {
+    this.dots.visible = true; this.dust.uniforms.fade.value = 0;
     this.renderer.render(this.scene, this.camera);
   }
 

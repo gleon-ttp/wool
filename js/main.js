@@ -1,5 +1,5 @@
-import { startMeshing } from './source.js?v=0020b370';
-import { OBJECTS } from './objects.js?v=0020b370';
+import { startMeshing } from './source.js?v=72c5d2bc';
+import { OBJECTS } from './objects.js?v=72c5d2bc';
 
 const $ = (s) => document.querySelector(s);
 const small = matchMedia('(max-width: 860px)').matches;
@@ -28,7 +28,7 @@ start().catch((err) => {
 
 async function start() {
   if (broken) throw broken;
-  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=0020b370'), import('./intro.js?v=0020b370')]);
+  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=72c5d2bc'), import('./intro.js?v=72c5d2bc')]);
   const stage = new Stage(canvas, { small, reduced });
   const view = stage.view;
   const sections = [...document.querySelectorAll('[data-stage]')];
@@ -91,15 +91,21 @@ async function start() {
     if (n) { step(n); e.preventDefault(); }
   });
   let swipe = null, wheel = 0, turned = 0;
+  // Dove il dito (o, più piano, il mouse) preme sull'aria attorno agli oggetti
+  const feel = (e, power, pull = 0) => { const c = canvas.getBoundingClientRect(); ring.touch = { x: e.clientX - c.left, y: e.clientY - c.top, power, pull }; };
+  swing.addEventListener('pointerleave', () => { if (!swipe) ring.touch = null; });
   swing.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   swing.addEventListener('pointerdown', (e) => {
     if (e.button || swipe) return;
     ring.auto = false; ring.speed = 0; ring.target = Math.round(ring.rot);
     swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, last: e.clientX, t: e.timeStamp, start: e.timeStamp, from: ring.rot, way: null };
     swing.setPointerCapture(e.pointerId); swing.classList.add('drag');
+    feel(e, 1);
   });
   swing.addEventListener('pointermove', (e) => {
+    if (!swipe && e.pointerType === 'mouse') feel(e, 0.35);
     if (e.pointerId !== swipe?.id) return;
+    feel(e, 1, swipe.way === 'x' ? 0 : e.clientY - swipe.y);
     const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, ms = Math.max(e.timeStamp - swipe.t, 1), width = Math.min(innerWidth * 0.72, 560);
     if (!swipe.way && Math.hypot(dx, dy) > 9) swipe.way = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
     if (swipe.way === 'x') {
@@ -111,7 +117,7 @@ async function start() {
   const release = (e) => {
     if (e.pointerId !== swipe?.id) return;
     const { way, y, x, t, start, from } = swipe, r = swing.getBoundingClientRect();
-    swipe = null; swing.classList.remove('drag');
+    swipe = null; ring.touch = null; swing.classList.remove('drag');
     if (e.type !== 'pointerup') { ring.target = Math.round(ring.rot); return; }
     if (way === 'x') {
       if (e.timeStamp - t > 80) ring.speed = 0;
@@ -146,7 +152,7 @@ async function start() {
     if (swipe?.way !== 'x') {
       if (reduced) ring.rot = ring.target;
       else { // molla smorzata: parte piano e si posa senza rimbalzare
-        const w = ring.auto ? 2.3 : 8, gap = ring.rot - ring.target, k = Math.exp(-w * dt), j = (ring.speed + w * gap) * dt;
+        const w = ring.auto ? 2.3 : 6, gap = ring.rot - ring.target, k = Math.exp(-w * dt), j = (ring.speed + w * gap) * dt;
         ring.speed = (ring.speed - w * j) * k; ring.rot = ring.target + (gap + j) * k;
       }
     }
@@ -155,7 +161,7 @@ async function start() {
       $('#nome-oggetto').textContent = o.label; $('#nota-oggetto').textContent = o.note;
     }
     // L'oggetto fermo davanti comincia a prepararsi alla massima definizione
-    if (!swipe && Math.abs(ring.rot - ring.target) < 0.02 && Object.values(stage.models).every((o) => o.ready)) source.request(shown);
+    if (!swipe && !intro && Math.abs(ring.rot - ring.target) < 0.02 && Object.values(stage.models).every((o) => o.ready)) source.request(shown);
   }
 
   $('#cambia').onclick = () => { if (root.classList.contains('full')) setFull(false); resetInspection(); choose(true); };
@@ -334,7 +340,7 @@ async function start() {
     addEventListener('keydown', (e) => { if (intro && ['Escape', 'Enter', ' '].includes(e.key)) { e.preventDefault(); intro.skip(); } });
     canvas.addEventListener('pointerdown', () => intro?.skip());
     if (reduced) { choose(false); spinRing(0); }
-    else { mode = 'intro'; root.classList.add('landing'); view.stage = 'choose'; intro = new Intro(stage.renderer, stage.scene.environment);
+    else { stage.prepare(); mode = 'intro'; root.classList.add('landing'); view.stage = 'choose'; intro = new Intro(stage.renderer, stage.scene.environment);
       // Dove si ricompone il nome: inizio, linea di base e corpo del testo vero
       const name = $('.name'), text = document.createRange();
       text.selectNodeContents(name);
@@ -352,15 +358,24 @@ async function start() {
   resize();
   if (intro) stage.renderer.setPixelRatio(stage.sharp); // la scritta si vede da vicino: subito alla massima definizione
 
-  let before = performance.now(), lastMark = '', changed = 0, warm = false;
+  let before = performance.now(), lastMark = '', changed = 0, warm = -1, stride = 16;
   stage.renderer.setAnimationLoop((now) => {
     const ms = Math.max(now - before, 1), dt = Math.min(ms / 1000, 0.05), dragging = pointers.size > 0;
     before = now;
-    if (mode === 'intro' || intro) {
-      // I materiali degli oggetti si preparano mentre ci si avvicina alla scritta, così la scelta parte senza scatti
-      if (!warm && Object.values(stage.models).every((o) => o.ready)) { warm = true; stage.renderer.compileAsync(stage.scene, stage.camera).catch(() => {}); }
-      if (intro.leaving && mode === 'intro') choose(false);
+    // Durante la corsa e l'esplosione non entra in scena niente di nuovo: ogni caricamento sarebbe uno scatto
+    if (!intro?.go || mode === 'site' || (mode === 'choose' && !Object.values(stage.models).every((o) => o.ready))) stage.digest();
+    if (intro && !intro.go) {
+      // La scritta resta sospesa finché i tre oggetti sono caricati, uno per fotogramma; poi si parte
+      const ids = Object.keys(stage.models);
+      if (warm < 0 && ids.every((id) => stage.models[id].ready)) {
+        warm = 0;
+        Promise.race([stage.renderer.compileAsync(stage.scene, stage.camera), new Promise((r) => setTimeout(r, 1500))]).catch(() => {}).then(() => { warm = 1; });
+      } else if (warm > 0 && warm <= ids.length) stage.warm(ids[warm++ - 1]);
+      else if (warm === ids.length + 1) { intro.prime(); warm++; }
+      else if (warm > ids.length + 1 && intro.air > 0.9) intro.go = true;
+      if (intro.air > 6) intro.go = true;
     }
+    if (intro?.leaving && mode === 'intro') { choose(false); stage.renderer.setPixelRatio(stage.ratio); }
     if (mode === 'site') {
       if (!read()) return;
       const mark = `${scrollY} ${view.section} ${view.explode} ${view.zoom}`;
@@ -376,7 +391,8 @@ async function start() {
     if (intro) { // la scritta si disegna sopra agli oggetti che stanno comparendo
       stage.renderer.autoClear = mode === 'intro';
       if (mode !== 'intro') stage.renderer.clearDepth();
-      intro.frame(Math.min(ms / 1000, 0.12)); // tempo reale anche sui telefoni lenti
+      stride += (clamp(ms, 4, 42) - stride) * 0.25; // passo regolare: un fotogramma in ritardo non fa saltare il movimento
+      intro.frame(stride / 1000);
       stage.renderer.autoClear = true;
       if (intro.landed) root.classList.remove('landing');
       if (intro.done || (mode === 'site' && scrollY > 4)) {

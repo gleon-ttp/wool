@@ -1,7 +1,7 @@
-import * as THREE from '../vendor/three/three.js?v=0020b370';
-import { buildMould } from './mould.js?v=0020b370';
-import { OBJECTS, SCAN, SCAN_SPAN } from './objects.js?v=0020b370';
-import { occlude, apart } from './shade.js?v=0020b370';
+import * as THREE from '../vendor/three/three.js?v=72c5d2bc';
+import { buildMould } from './mould.js?v=72c5d2bc';
+import { OBJECTS, SCAN, SCAN_SPAN } from './objects.js?v=72c5d2bc';
+import { occlude, apart } from './shade.js?v=72c5d2bc';
 
 const SEAMS = [54, 84, 96, 126, 207, 333].map((d) => (d * Math.PI) / 180);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -229,7 +229,7 @@ export class Stage {
   select(id) {
     this.use(id);
     const m = this.model;
-    this.pose.set(m.turn.rotation.x, m.yaw, m.def.tilt[2]);
+    this.pose.set(m.turn.rotation.x, m.turn.rotation.y, m.turn.rotation.z);
     this.user.identity(); this.spin.set(0, 0, 0); this.goal = null; this.touched = false;
     this.view.stage = 'hero';
     Object.assign(this, { quality: 1, pace: 16, idle: 16, count: 0, slow: 0, trial: null });
@@ -239,13 +239,19 @@ export class Stage {
   // Cuciture lungo le giunzioni del rivestimento
   addStitches(g) {
     const ray = new THREE.Raycaster(), probe = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-    const spots = [], per = 30;
-    for (const a of SEAMS) for (let i = 0; i < per; i++) {
-      const f = (i / per) * Math.PI * 2, out = V(Math.cos(a), Math.sin(a), 0);
+    const spots = [], per = 30, all = g.index.array, p = g.getAttribute('position').array;
+    for (const a of SEAMS) {
+     // Si cercano solo i triangoli vicini alla giunzione: su tutta la corona il calcolo bloccherebbe l'animazione
+     const c = Math.cos(a), s = Math.sin(a), near = [];
+     for (let i = 0; i < all.length; i += 3) { const j = all[i] * 3; if (Math.abs(p[j + 1] * c - p[j] * s) < 0.12 && p[j] * c + p[j + 1] * s > 0) near.push(all[i], all[i + 1], all[i + 2]); }
+     probe.geometry = new THREE.BufferGeometry().setAttribute('position', g.getAttribute('position')).setIndex(near);
+     for (let i = 0; i < per; i++) {
+      const f = (i / per) * Math.PI * 2, out = V(c, s, 0);
       const dir = out.clone().multiplyScalar(Math.cos(f)).add(V(0, 0, Math.sin(f)));
       ray.set(out.clone().multiplyScalar(1.69), dir); ray.far = 0.6;
       const hit = ray.intersectObject(probe)[0];
       if (hit) spots.push([hit.point, dir, V(-Math.sin(a), Math.cos(a), 0)]);
+     }
     }
     const im = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.006, 0.026, 3, 6), this.mats.thread, spots.length);
     const m = new THREE.Matrix4(), x = V();
@@ -289,10 +295,40 @@ export class Stage {
   listen(source) {
     return new Promise((_, reject) => {
       source.onerror = reject;
-      source.onmesh = (m) => this.receive(m);
+      this.inbox = source.queue.splice(0);
+      source.onmesh = (m) => this.inbox.push(m);
       if (source.error) reject(source.error);
-      source.queue.splice(0).forEach(source.onmesh);
     });
+  }
+
+  // Le mesh pronte entrano in scena una per fotogramma, quando lo decide chi chiama: tutte insieme si vedrebbe uno scatto
+  digest() { if (this.inbox?.length) this.receive(this.inbox.shift()); }
+
+  // Prepara i materiali su un pezzo minuscolo, prima che si veda qualcosa: dopo resta solo da caricare le forme
+  prepare() {
+    const g = geometry({ position: new Float32Array([0, 0, 0, 0.01, 0, 0, 0, 0.01, 0]), normal: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), shade: new Float32Array([1, 1, 1, 1, 1, 1]), index: new Uint32Array([0, 1, 2]) });
+    const box = new THREE.Group(), used = new Set(Object.values(OBJECTS).flatMap((o) => Object.values(o.parts).map((d) => d.mat)));
+    for (const name of used) box.add(new THREE.Mesh(g, this.mats[name]));
+    box.add(new THREE.Mesh(g, this.mats.chrome), new THREE.InstancedMesh(g, this.mats.thread, 1));
+    this.scene.add(box);
+    this.camera.position.set(0, 0, 15);
+    this.renderer.render(this.scene, this.camera);
+    box.removeFromParent(); g.dispose();
+  }
+
+  // Disegna un oggetto in un solo pixel, per averlo già sulla scheda grafica quando compare
+  warm(id) {
+    const r = this.renderer;
+    for (const k in this.models) {
+      const m = this.models[k];
+      m.turn.visible = k === id; m.turn.scale.setScalar(1); m.ghost.visible = false;
+      for (const l in m.layers) for (const o of m.layers[l]) o.visible = l === 'solid';
+      if (m.mould) m.mould.front.visible = m.mould.back.visible = false;
+    }
+    this.camera.position.set(0, 0, 15); this.camera.clearViewOffset();
+    r.setScissorTest(true); r.setScissor(0, 0, 1, 1);
+    r.render(this.scene, this.camera);
+    r.setScissorTest(false);
   }
 
   receive(m) {
@@ -575,17 +611,22 @@ export class Stage {
       let size = mine ? 1 : 0;
       if (choosing) {
         // Posto sul cerchio: near vale 1 davanti e 0 per i due posti dietro
-        const g = ((i - ring.rot) * Math.PI * 2) / ids.length, near = (Math.cos(g) + 0.5) / 1.5, W = ring.w * unit, H = ring.h * unit;
+        // Ogni oggetto insegue il cerchio per conto suo: quello davanti è pronto, gli altri restano un po' indietro
+        const s = m.swim ??= { rot: ring.rot, at: V(), v: V(), turn: V(), w: V() };
+        const ahead = Math.cos(((i - s.rot) * Math.PI * 2) / ids.length);
+        s.rot = this.reduced ? ring.rot : damp(s.rot, ring.rot, 9 + 5 * ahead, dt);
+        const g = ((i - s.rot) * Math.PI * 2) / ids.length, near = (Math.cos(g) + 0.5) / 1.5, W = ring.w * unit, H = ring.h * unit;
         const front = Math.min(W * 0.77, H * 0.72), behind = Math.min(front * 0.5, W * 0.4), wide = Math.min(W / 2 - behind / 2, front * 1.25);
         const low = -H / 2 + front / 2 + H * 0.02, high = Math.min(H / 2 - behind / 2, low + front * 0.75);
-        const bob = this.reduced ? 0 : Math.sin(this.time * 0.9 + i * 2.1) * 0.035 * front;
+        const bob = this.reduced ? 0 : (Math.sin(this.time * 0.9 + i * 2.1) * 0.03 + Math.sin(this.time * 0.53 + i * 4) * 0.022) * front;
         const x = (ring.x - w / 2) * unit + (Math.sin(g) / 0.866) * wide, y = (h / 2 - ring.y) * unit + high + (low - high) * near + bob;
         size = m.ready ? (Math.max(behind + (front - behind) * near, 0.2) / 4) * m.def.fit : 0.0001;
         m.turn.position.set(x, y, (near - 1) * 3);
+        if (!this.reduced) { this.float(s, m.turn.position, (behind + (front - behind) * near) / 2, near, unit, dt); m.turn.position.add(s.at); }
         // Ogni oggetto mostra sempre il davanti, con una lenta oscillazione
         const lull = this.reduced ? -0.35 : -0.2 + Math.sin(this.time * 0.55 + i * 2.1) * 0.38;
         m.yaw = lull - Math.sin(g) * 0.12;
-        const to = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.12 + m.def.tilt[0], m.yaw, m.def.tilt[2]));
+        const to = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.12 + m.def.tilt[0] + s.turn.x + (this.reduced ? 0 : Math.sin(this.time * 0.7 + i * 3) * 0.05), m.yaw + s.turn.y, m.def.tilt[2] + s.turn.z));
         m.turn.quaternion.slerp(to, 1 - Math.exp(-Math.max(k, 8) * dt));
         m.body.position.y = m.def.rise || 0; m.body.position.z = m.def.lift;
         for (const p in m.groups) { m.groups[p].position.set(0, 0, 0); m.groups[p].rotation.x = 0; }
@@ -607,6 +648,25 @@ export class Stage {
     this.camera.setViewOffset(w, h, -n.ox, -n.oy, w, h);
     this.renderer.render(this.scene, this.camera);
     this.fresh = false;
+  }
+
+  // Corpo sospeso: chi lo tocca lo spinge via e lo inclina, il giro se lo trascina dietro, poi torna al suo posto ondeggiando
+  float(s, home, radius, near, unit, dt) {
+    const { ring } = this.view, [w, h] = [this.size.x, this.size.y], t = ring.touch;
+    const at = V(), turn = V(-Math.abs(ring.speed) * 0.05, ring.speed * 0.3, ring.speed * 0.13).clampLength(0, 0.55);
+    if (t) {
+      const dx = (t.x - w / 2) * unit - home.x, dy = (h / 2 - t.y) * unit - home.y, far = Math.hypot(dx, dy) / radius, power = t.power * Math.exp(-far * far * 0.45);
+      const px = Math.min(Math.max(dx / radius, -1), 1), py = Math.min(Math.max(dy / radius, -1), 1);
+      at.set(-px * 0.16, -py * 0.16, -0.5).multiplyScalar(radius * power);
+      turn.x -= py * 0.42 * power; turn.y += px * 0.5 * power; turn.z -= px * py * 0.12 * power;
+      at.y -= Math.tanh((t.pull * unit) / radius) * radius * 0.4 * near;
+    }
+    // Molla poco smorzata: circa due oscillazioni lente prima di fermarsi
+    const steps = Math.ceil(dt / 0.017), d = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      s.v.addScaledVector(at.clone().sub(s.at), 20 * d).multiplyScalar(Math.exp(-2 * d)); s.at.addScaledVector(s.v, d);
+      s.w.addScaledVector(turn.clone().sub(s.turn), 17 * d).multiplyScalar(Math.exp(-1.7 * d)); s.turn.addScaledVector(s.w, d);
+    }
   }
 
   // Materiali del pezzo finito, che possono svanire insieme
