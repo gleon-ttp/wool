@@ -19,7 +19,7 @@ start().catch((err) => {
   // Senza WebGL la pagina resta leggibile, con un'immagine al posto del modello.
   console.warn('Modello 3D non disponibile:', err);
   document.body.classList.add('no3d');
-  root.classList.remove('opening', 'choosing');
+  root.classList.remove('opening', 'choosing', 'landing');
   $('#scelta').hidden = true; $('#cambia').hidden = true;
   $('#ispezione').hidden = true;
   hint.remove();
@@ -45,7 +45,11 @@ async function start() {
   // --- apertura e scelta dell'oggetto
   // 'intro': la matita scrive il nome · 'choose': i tre oggetti · 'site': la pagina con l'oggetto scelto
   let mode = 'site', intro = null, anchors = [];
-  const chooser = $('#scelta'), picks = [...chooser.querySelectorAll('[data-obj]')];
+  const chooser = $('#scelta'), swing = $('#giostra'), ids = Object.keys(OBJECTS);
+  // rot e target in passi: 0, 1, 2… mettono davanti il primo, il secondo, il terzo oggetto
+  const ring = view.ring = { rot: 0, target: 0, speed: 0, auto: !reduced, wait: 0, x: 0, y: 0, w: 1, h: 1 };
+  const front = () => ids[((ring.target % 3) + 3) % 3];
+  let shown = null;
 
   function dress(id) { // testi ed etichette dell'oggetto
     const o = OBJECTS[id];
@@ -61,13 +65,13 @@ async function start() {
     root.classList.remove('opening'); root.classList.add('choosing');
     chooser.hidden = false;
     scrollTo({ top: 0, behavior: 'instant' });
-    if (focus) $('#t-scelta').focus({ preventScroll: true });
+    if (focus) { ring.target = Math.round(ring.target / 3) * 3 + ids.indexOf(stage.model.id); ring.rot = ring.target; ring.auto = false; $('#t-scelta').focus({ preventScroll: true }); }
   }
   function pick(id) {
     dress(id);
     stage.select(id);
     mode = 'site';
-    root.classList.remove('choosing', 'opening');
+    root.classList.remove('choosing', 'opening', 'landing');
     chooser.hidden = true;
     hint.classList.remove('off');
     resetInspection();
@@ -76,24 +80,84 @@ async function start() {
     measure();
     $('#t-hero').focus({ preventScroll: true });
   }
-  for (const b of picks) {
-    b.onclick = () => pick(b.dataset.obj);
-    const on = (v) => () => { b.lit = v; };
-    b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') b.lit = true; });
-    b.addEventListener('pointerleave', on(false));
-    b.addEventListener('focus', () => { b.lit = b.matches(':focus-visible'); }); b.addEventListener('blur', on(false));
-  }
-  $('#cambia').onclick = () => { if (root.classList.contains('full')) setFull(false); resetInspection(); choose(true); };
-  // Dove stanno gli oggetti: sopra le rispettive voci
-  function slots() {
-    const c = canvas.getBoundingClientRect();
-    view.slots = {};
-    for (const b of picks) {
-      const q = b.firstElementChild.getBoundingClientRect();
-      view.slots[b.dataset.obj] = { x: q.left + q.width / 2 - c.left, y: q.top + q.height / 2 - c.top, size: Math.min(q.width, q.height), on: b.lit };
+  // La giostra si ferma solo in tre punti: lasciandola a metà va all'oggetto più vicino
+  const step = (n) => { ring.auto = false; ring.target = Math.round(ring.target) + n; };
+  $('#gira-indietro').onclick = () => step(-1);
+  $('#gira-avanti').onclick = () => step(1);
+  $('#prendi').onclick = () => pick(front());
+  chooser.addEventListener('keydown', (e) => {
+    const n = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (n) { step(n); e.preventDefault(); }
+  });
+  let swipe = null, wheel = 0, turned = 0;
+  swing.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  swing.addEventListener('pointerdown', (e) => {
+    if (e.button || swipe) return;
+    ring.auto = false; ring.speed = 0; ring.target = Math.round(ring.rot);
+    swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, last: e.clientX, t: e.timeStamp, start: e.timeStamp, from: ring.rot, way: null };
+    swing.setPointerCapture(e.pointerId); swing.classList.add('drag');
+  });
+  swing.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== swipe?.id) return;
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, ms = Math.max(e.timeStamp - swipe.t, 1), width = Math.min(innerWidth * 0.72, 560);
+    if (!swipe.way && Math.hypot(dx, dy) > 9) swipe.way = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    if (swipe.way === 'x') {
+      ring.rot = swipe.from - dx / width; ring.target = Math.round(ring.rot);
+      ring.speed += ((-(e.clientX - swipe.last) / width) * (1000 / ms) - ring.speed) * Math.min(1, ms / 40);
     }
+    swipe.last = e.clientX; swipe.t = e.timeStamp;
+  });
+  const release = (e) => {
+    if (e.pointerId !== swipe?.id) return;
+    const { way, y, x, t, start, from } = swipe, r = swing.getBoundingClientRect();
+    swipe = null; swing.classList.remove('drag');
+    if (e.type !== 'pointerup') { ring.target = Math.round(ring.rot); return; }
+    if (way === 'x') {
+      if (e.timeStamp - t > 80) ring.speed = 0;
+      const flick = e.timeStamp - start < 350 && Math.abs(e.clientX - x) > 24; // un colpetto passa sempre all'oggetto accanto
+      ring.target = flick ? Math.round(from) - Math.sign(e.clientX - x) : clamp(Math.round(ring.rot + clamp(ring.speed * 0.25, -0.6, 0.6)), Math.round(from) - 1, Math.round(from) + 1);
+    } else if (way === 'y') { if (y - e.clientY > 50) pick(front()); } // scorrendo in giù si prosegue con l'oggetto davanti
+    else {
+      const side = (x - r.left - r.width / 2) / r.width, size = Math.min(r.width * 0.8, r.height * 0.72) / 2 / r.width;
+      if (Math.abs(side) < size && y > r.top + r.height * 0.22) pick(front()); else step(side < 0 ? -1 : 1);
+    }
+  };
+  swing.addEventListener('pointerup', release); swing.addEventListener('pointercancel', release);
+  chooser.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (e.ctrlKey || intro) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { if (Math.abs(e.deltaX) > 12 && e.timeStamp - turned > 550) { turned = e.timeStamp; step(Math.sign(e.deltaX)); } return; }
+    wheel = Math.max(wheel + e.deltaY, 0);
+    if (wheel <= 60) return;
+    wheel = 0; pick(front());
+    // L'inerzia della rotella non deve portare oltre la prima schermata
+    root.classList.add('settling');
+    setTimeout(() => root.classList.remove('settling'), 700);
+  }, { passive: false });
+
+  function spinRing(dt) {
+    const r = swing.getBoundingClientRect(), c = canvas.getBoundingClientRect();
+    Object.assign(ring, { x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top, w: r.width, h: r.height });
+    if (ring.auto && !intro) { // da sola: una sosta davanti a ogni oggetto, poi un giro lento
+      ring.wait += dt;
+      if (ring.wait > 4.2) { ring.wait = 0; ring.target++; }
+    }
+    if (swipe?.way !== 'x') {
+      if (reduced) ring.rot = ring.target;
+      else { // molla smorzata: parte piano e si posa senza rimbalzare
+        const w = ring.auto ? 2.3 : 8, gap = ring.rot - ring.target, k = Math.exp(-w * dt), j = (ring.speed + w * gap) * dt;
+        ring.speed = (ring.speed - w * j) * k; ring.rot = ring.target + (gap + j) * k;
+      }
+    }
+    if (front() !== shown) {
+      const o = OBJECTS[shown = front()];
+      $('#nome-oggetto').textContent = o.label; $('#nota-oggetto').textContent = o.note;
+    }
+    // L'oggetto fermo davanti comincia a prepararsi alla massima definizione
+    if (!intro && !swipe && Math.abs(ring.rot - ring.target) < 0.02 && Object.values(stage.models).every((o) => o.ready)) source.request(shown);
   }
 
+  $('#cambia').onclick = () => { if (root.classList.contains('full')) setFull(false); resetInspection(); choose(true); };
   // --- trascinamento
   let press = null, lastTap = 0, lastMove = 0, bar = 0, gap = [0, 1];
   const pointers = new Map();
@@ -256,7 +320,11 @@ async function start() {
 
   const resize = () => {
     stage.resize(canvas.clientWidth, canvas.clientHeight);
-    intro?.resize(canvas.clientWidth, canvas.clientHeight);
+    if (intro) {
+      const n = $('.name').getBoundingClientRect(), c = canvas.getBoundingClientRect();
+      intro.logo = { x: n.left - c.left, y: n.top + n.height / 2 - 8.5 - c.top, w: n.width, h: 17 };
+      intro.resize(canvas.clientWidth, canvas.clientHeight);
+    }
     measure();
   };
   addEventListener('resize', resize);
@@ -267,8 +335,8 @@ async function start() {
     $('#salta').onclick = () => { if (intro) intro.skip(); else choose(true); };
     addEventListener('keydown', (e) => { if (intro && ['Escape', 'Enter', ' '].includes(e.key)) { e.preventDefault(); intro.skip(); } });
     canvas.addEventListener('pointerdown', () => intro?.skip());
-    if (reduced) choose(false);
-    else { mode = 'intro'; view.stage = 'choose'; intro = new Intro(stage.renderer, stage.scene.environment); }
+    if (reduced) { choose(false); spinRing(0); }
+    else { mode = 'intro'; root.classList.add('landing'); view.stage = 'choose'; intro = new Intro(stage.renderer, stage.scene.environment); }
   } else {
     let id = null;
     try { id = sessionStorage.getItem('oggetto'); } catch { /* memoria non disponibile */ }
@@ -294,8 +362,8 @@ async function start() {
       stage.frame(dt, dragging);
       overlay();
     } else if (mode === 'choose') {
-      if (!intro) stage.adapt(ms, false);
-      slots();
+      if (!intro) stage.adapt(ms, true);
+      spinRing(dt);
       stage.frame(dt, false);
     }
     if (intro) { // la scritta si disegna sopra agli oggetti che stanno comparendo
@@ -303,6 +371,7 @@ async function start() {
       if (mode !== 'intro') stage.renderer.clearDepth();
       intro.frame(Math.min(ms / 1000, 0.12)); // tempo reale anche sui telefoni lenti
       stage.renderer.autoClear = true;
+      if (intro.landed) root.classList.remove('landing');
       if (intro.done) { intro.dispose(); intro = null; }
     }
     if (!canvas.classList.contains('ready') && (mode !== 'site' || stage.model.ready)) { canvas.classList.add('ready'); document.body.classList.add('live'); }

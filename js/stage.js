@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three/three.js';
 import { buildMould } from './mould.js';
 import { OBJECTS } from './objects.js';
+import { occlude, apart } from './shade.js';
 
 const SCAN = 0x2417f2; // luce dello scanner: punti, reticolo, facce di sezione
 const SEAMS = [54, 84, 96, 126, 207, 333].map((d) => (d * Math.PI) / 180);
@@ -87,6 +88,7 @@ function geometry(m) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(m.position, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3));
+  if (m.shade) g.setAttribute('shade', new THREE.BufferAttribute(m.shade, 2));
   g.setIndex(new THREE.BufferAttribute(m.index, 1));
   g.computeBoundingSphere();
   return g;
@@ -196,8 +198,8 @@ export class Stage {
       pad: grain(std({ color: 0x17181a, roughness: 0.5 }), 170, 0.16),
       metal: std({ color: 0xc3c7cc, roughness: 0.24, metalness: 0.92 }),
       chrome: std({ color: 0xe6e9ec, roughness: 0.12, metalness: 1 }),
-      foam: grain(std({ color: 0xcbb988, roughness: 0.95, envMapIntensity: 0.55 }), 95, 0.42),
-      foamDark: grain(std({ color: 0xb9a676, roughness: 0.95, envMapIntensity: 0.55 }), 95, 0.42),
+      foam: grain(std({ color: 0xd3c18f, roughness: 0.9, envMapIntensity: 0.62 }), 46, 0.3),
+      foamDark: grain(std({ color: 0xc6b382, roughness: 0.9, envMapIntensity: 0.62 }), 46, 0.3),
       cap: new THREE.MeshBasicMaterial({ color: SCAN, side: THREE.BackSide, clippingPlanes: a, toneMapped: false }),
       zebra: zebra(), draft: draft('z'), draftY: draft('y'),
       wire: new THREE.LineBasicMaterial({ color: SCAN, transparent: true, opacity: 0.75, toneMapped: false }),
@@ -208,6 +210,7 @@ export class Stage {
       thread: std({ color: 0xc4c7cd, roughness: 0.8 }),
       name: crispText(new THREE.MeshBasicMaterial({ color: 0xb4beff, transparent: true, clippingPlanes: a, toneMapped: false })),
     };
+    for (const n of ['rim', 'plate', 'pad', 'metal', 'foam', 'foamDark']) occlude(this.mats[n], n);
     this.mats.zebra.clippingPlanes = this.mats.draft.clippingPlanes = this.mats.draftY.clippingPlanes = a;
     this.mats.wire.clippingPlanes = this.mats.hidden.clippingPlanes = c;
 
@@ -226,10 +229,12 @@ export class Stage {
 
   select(id) {
     this.use(id);
-    const m = this.model, full = Math.PI * 2;
-    this.pose.set(m.turn.rotation.x, m.yaw - Math.round((m.yaw + 0.5) / full) * full, m.def.tilt[2]);
+    const m = this.model;
+    this.pose.set(m.turn.rotation.x, m.yaw, m.def.tilt[2]);
     this.user.identity(); this.spin.set(0, 0, 0); this.goal = null; this.touched = false;
     this.view.stage = 'hero';
+    Object.assign(this, { quality: 1, pace: 16, idle: 16, count: 0, slow: 0, trial: null });
+    this.sharp = Math.min(Math.max(devicePixelRatio, 2), 3);
   }
 
   // Cuciture lungo le giunzioni del rivestimento
@@ -352,6 +357,9 @@ export class Stage {
     this.camera.updateProjectionMatrix();
   }
 
+  // Raggio su cui si misurano i gesti: a schermo è lo stesso per tutti gli oggetti, così girano allo stesso modo
+  reach() { return 1.72 / (this.view.stage === 'mould' ? this.model.def.mould.span ? 9.8 / this.model.def.mould.span : 1 : this.model.def.fit); }
+
   // Punto toccato, letto sul piano del volante com'era all'inizio del gesto:
   // distanza dal centro (1 = corona) e angolo. Se è quasi di taglio si usa il cerchio visto sullo schermo.
   polar(x, y, frame) {
@@ -360,7 +368,7 @@ export class Stage {
     const { origin: o, direction: d } = this.ray.ray, slope = d.dot(axis), flat = Math.abs(slope) > 0.35;
     const p = d.clone().multiplyScalar(flat ? -o.dot(axis) / slope : -o.z / d.z).add(o);
     if (flat) p.applyQuaternion(frame.clone().invert());
-    return { rho: Math.hypot(p.x, p.y) / 1.72, angle: Math.atan2(p.y, p.x) * (flat ? 1 : side) };
+    return { rho: Math.hypot(p.x, p.y) / this.reach(), angle: Math.atan2(p.y, p.x) * (flat ? 1 : side) };
   }
 
   grab(x, y) {
@@ -379,7 +387,7 @@ export class Stage {
     // Vicino al centro l'angolo salta: lì conta poco
     const turned = turnOf(now.angle - g.last.angle) * Math.min(Math.max((Math.min(now.rho, g.last.rho) - 0.1) / 0.25, 0), 1);
     g.x = x; g.y = y; g.last = now; g.path += Math.hypot(dx, dy); g.swept += turned;
-    const radius = Math.max(60, (1.72 * this.size.y) / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.now.dist));
+    const radius = Math.max(60, (this.reach() * this.size.y) / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.now.dist));
     const mx = x - g.mark[0], my = y - g.mark[1];
     if (Math.hypot(mx, my) > 10) {
       const h = Math.atan2(-my, mx);
@@ -414,19 +422,24 @@ export class Stage {
     this.rest = moving ? 0 : this.rest + ms;
     if (moving && ms < 200) {
       this.pace += (ms - this.pace) * 0.12;
-      if (++this.count > 14 && this.pace > 21 && this.quality > 0.65) { this.quality -= 0.125; this.count = 0; this.pace = 16; }
+      this.count++;
+      if (this.trial && this.count > 24) {
+        // Se abbassare la definizione non ha dato fluidità (per esempio a 30 fps in risparmio energetico), torna piena e resta così
+        if (this.pace > this.trial * 0.9) { this.quality = 1; this.locked = true; }
+        this.trial = null; this.count = 0;
+      } else if (!this.trial && !this.locked && this.count > 20 && this.pace > 21 && this.quality > 0.8) { this.trial = this.pace; this.quality -= 0.125; this.count = 0; }
     }
     // Se anche a scena ferma i fotogrammi arrivano lenti, la definizione massima scende un poco
     if (!moving && this.rest > 400 && ms < 200) {
       this.idle += (ms - this.idle) * 0.1;
-      if (++this.slow > 20 && this.idle > 26 && this.sharp > this.ratio) { this.sharp = Math.max(this.ratio, this.sharp - 0.5); this.slow = 0; this.idle = 16; }
+      if (++this.slow > 20 && this.idle > 26 && !this.locked && this.sharp > this.ratio) { this.sharp = Math.max(this.ratio, this.sharp - 0.5); this.slow = 0; this.idle = 16; }
     }
     const want = this.rest > 180 ? this.sharp : Math.max(this.ratio * this.quality, 1);
     if (Math.abs(want - this.renderer.getPixelRatio()) > 0.01) this.renderer.setPixelRatio(want);
   }
 
   look(name) {
-    const px = this.model.def.tilt[0], [x, y] = { fronte: [px * 0.3, 0], retro: [0, Math.PI], lato: [0, -Math.PI / 2], tre: [-0.3 + px, -0.62] }[name];
+    const px = this.model.def.tilt[0], [x, y] = { fronte: [px * 0.3, 0], retro: [0, Math.PI], lato: [0, -Math.PI / 2], tre: [-0.3 + px * 1.4, -0.62] }[name];
     this.goal = new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, 0));
     this.spin.set(0, 0, 0); this.touched = true;
   }
@@ -449,6 +462,8 @@ export class Stage {
       hero: [-0.16 + px, -0.5 + py, -0.05 + pz], scan: [-0.12 + px, 0.42 - t * 0.5, pz * 0.4], explode: [-0.28 + px, -0.75 - t * 0.35, 0],
       mould: [0.32, -0.98 + t * 0.04, 0], inspect: [-0.3 + px, -0.62, pz],
     }[stage];
+    const own = def.pose?.[stage];
+    if (own) pose.splice(0, 3, own[0], own[1] - t * (own[3] || 0), own[2]);
     const sway = still || this.touched ? 0 : Math.sin(this.time * 0.5) * 0.09;
     // Finché il volante intero sta svanendo o ricomparendo, posa e inquadratura restano quelle dell'apertura
     const leaving = stage === 'scan' && t < 0.54 && n.solid > 0.04 && !still;
@@ -477,7 +492,7 @@ export class Stage {
 
     // Inquadratura
     const [w, h] = [this.size.x, this.size.y];
-    const span = { hero: 4.15, scan: 4.4, explode: 5, mould: 9.8, inspect: 4.9 }[stage] / v.fit / (stage === 'mould' ? 1 : def.fit);
+    const span = { hero: 4.15, scan: 4.4, explode: 5, mould: def.mould.span || 9.8, inspect: 4.9 }[stage] / v.fit / (stage === 'mould' ? 1 : def.fit);
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const room = Math.min(1, (w / h) * (1 - Math.abs(v.shift[0]) * 1.1));
     const dist = (span / (2 * tan * room)) / v.zoom;
@@ -504,12 +519,18 @@ export class Stage {
       mould.front.position.z = n.front + (1 - n.mould) * 9; mould.back.position.z = n.back - (1 - n.mould) * 9;
       mould.ejector.position.z = n.eject;
     }
-    M.body.position.y = (def.rise || 0) * (1 - n.mould);
+    apart.value = Math.min(n.explode * 2, 1);
+    M.body.position.y = (def.rise || 0) * (1 - n.mould) + (def.mould.up || 0) * n.mould;
     M.body.position.z = def.lift * (1 - n.mould) + n.part;
-    M.body.rotation.y = def.mould.foam ? Math.PI * n.mould : 0; // la schiuma si stampa a faccia in giù
     for (const p in groups) {
       groups[p].position.fromArray(def.parts[p].move).multiplyScalar(n.explode);
-      groups[p].scale.setScalar(def.mould.only && def.mould.only !== p ? Math.max(1 - n.mould * 1.05, 0.0001) : 1); // nello stampo entra un pezzo solo
+      const lay = def.parts[p].lay; // la seduta si corica per entrare nello stampo
+      if (lay) {
+        const a = (Math.PI / 2 - lay.lean) * n.mould, [, y, z] = lay.from, c = Math.cos(a), s = Math.sin(a);
+        groups[p].rotation.x = a;
+        groups[p].position.y += y + (lay.at[1] - def.mould.up - y) * n.mould - (y * c - z * s);
+        groups[p].position.z += z + (lay.at[2] - z) * n.mould - (y * s + z * c);
+      }
     }
 
     // Quanto si vede il volante intero nel passaggio con i puntini sparsi.
@@ -533,8 +554,8 @@ export class Stage {
     this.fresh = false;
   }
 
-  // Scelta iniziale: i tre oggetti ruotano piano, ognuno sopra la sua voce.
-  // Dopo la scelta quello preso va al suo posto e gli altri rimpiccioliscono fino a sparire.
+  // Scelta iniziale: i tre oggetti stanno sospesi su un cerchio, quello scelto è davanti.
+  // Dopo la scelta va al suo posto e gli altri rimpiccioliscono fino a sparire.
   arrange(dt, k) {
     const v = this.view, n = this.now, choosing = v.stage === 'choose';
     const tan = Math.tan((this.camera.fov * Math.PI) / 360), [w, h] = [this.size.x, this.size.y];
@@ -542,31 +563,36 @@ export class Stage {
       n.dist = damp(n.dist, 15, k, dt); n.ox = damp(n.ox, 0, k, dt); n.oy = damp(n.oy, 0, k, dt);
       Object.assign(n, { solid: 1, explode: 0, mould: 0, part: 0, eject: 0, front: 3, back: -2, wall: damp(n.wall, 0, k, dt) });
     }
-    const unit = (2 * tan * 15) / h;
-    for (const id in this.models) {
-      const m = this.models[id], slot = v.slots?.[id], mine = m === this.model;
+    const unit = (2 * tan * 15) / h, ring = v.ring, ids = Object.keys(this.models);
+    for (const [i, id] of ids.entries()) {
+      const m = this.models[id], mine = m === this.model;
       let size = mine ? 1 : 0;
       if (choosing) {
-        size = m.ready && slot ? ((slot.size * unit) / 4.15) * m.def.fit * (slot.on ? 1.09 : 1) : 0.0001;
-        if (slot) {
-          const x = (slot.x - w / 2) * unit, y = (h / 2 - slot.y) * unit;
-          if (m.size < 0.01) m.turn.position.set(x, y, 0);
-          m.turn.position.lerp(V(x, y, 0), 1 - Math.exp(-k * dt));
-        }
-        if (!this.reduced) m.yaw += dt * (slot?.on ? 0.95 : 0.45);
-        const to = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.14 + m.def.tilt[0], m.yaw, m.def.tilt[2]));
+        // Posto sul cerchio: near vale 1 davanti e 0 per i due posti dietro
+        const g = ((i - ring.rot) * Math.PI * 2) / ids.length, near = (Math.cos(g) + 0.5) / 1.5, W = ring.w * unit, H = ring.h * unit;
+        const front = Math.min(W * 0.77, H * 0.72), behind = Math.min(front * 0.5, W * 0.4), wide = Math.min(W / 2 - behind / 2, front * 1.25);
+        const low = -H / 2 + front / 2 + H * 0.02, high = Math.min(H / 2 - behind / 2, low + front * 0.75);
+        const bob = this.reduced ? 0 : Math.sin(this.time * 0.9 + i * 2.1) * 0.035 * front;
+        const x = (ring.x - w / 2) * unit + (Math.sin(g) / 0.866) * wide, y = (h / 2 - ring.y) * unit + high + (low - high) * near + bob;
+        size = m.ready ? (Math.max(behind + (front - behind) * near, 0.2) / 4) * m.def.fit : 0.0001;
+        m.turn.position.set(x, y, (near - 1) * 3);
+        // Ogni oggetto mostra sempre il davanti, con una lenta oscillazione
+        const lull = this.reduced ? -0.35 : -0.2 + Math.sin(this.time * 0.55 + i * 2.1) * 0.38;
+        m.yaw = lull - Math.sin(g) * 0.12;
+        const to = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.12 + m.def.tilt[0], m.yaw, m.def.tilt[2]));
         m.turn.quaternion.slerp(to, 1 - Math.exp(-Math.max(k, 8) * dt));
-        m.body.position.y = m.def.rise || 0; m.body.position.z = m.def.lift; m.body.rotation.y = 0;
-        for (const p in m.groups) { m.groups[p].position.set(0, 0, 0); m.groups[p].scale.setScalar(1); }
+        m.body.position.y = m.def.rise || 0; m.body.position.z = m.def.lift;
+        for (const p in m.groups) { m.groups[p].position.set(0, 0, 0); m.groups[p].rotation.x = 0; }
         if (m.mould) m.mould.front.visible = m.mould.back.visible = false;
       } else if (mine) m.turn.position.multiplyScalar(Math.exp(-k * dt));
-      m.size = damp(m.size, size, k * (size > m.size ? 1 : 1.6), dt);
+      m.size = damp(m.size, size, k * (choosing ? 2 : size > m.size ? 1 : 1.6), dt);
       m.turn.scale.setScalar(Math.max(m.size, 0.0001));
       m.turn.visible = m.size > 0.015;
       if (choosing || !mine) for (const l in m.layers) for (const o of m.layers[l]) { o.visible = l === 'solid'; if (l === 'solid' && o.userData.mat) o.material = this.mats[o.userData.mat]; }
     }
     if (!choosing) return;
     for (const p in this.planes) this.planes[p].set(V(0, 1, 0), 99);
+    apart.value = 0;
     for (const m of this.skins()) m.opacity = 1;
     for (const id in this.models) this.models[id].ghost.visible = false;
     this.grid.material.opacity = 0.18;

@@ -2,13 +2,17 @@
 // Per ogni pezzo: materiale, numero di punti della nuvola, passo della mesh (bozza e fine) e spostamento nell'esploso.
 const WHEEL_PINS = [22, 62, 118, 158, 202, 246, 294, 338];
 
+// Seduta: posizione nell'insieme (from, inclinata di lean) e nello stampo (at, coricata); up alza lo schienale nello stampo
+export const SEAT = { from: [0, -1.27, 0.17], lean: 0.175, at: [0, -0.62, 0.2], up: 0.87 };
+export const FOAM_MOULD = { w: 1.62, h: 3.1, deep: 0.9 };
+
 export const OBJECTS = {
   sportivo: {
-    name: 'Volante sportivo',
+    label: 'Volante sportivo', note: 'Corona, piastra e cover',
     parts: {
-      rim: { mat: 'rim', points: 17000, draft: 0.032, fine: 0.02, wire: 0.075, move: [0, 0, 0] },
-      plate: { mat: 'plate', points: 8300, draft: 0.026, fine: 0.0145, wire: 0.07, move: [0, 0, -1.1] },
-      pad: { mat: 'pad', points: 2000, draft: 0.022, fine: 0.012, wire: 0.08, move: [0, 0, 1.25] },
+      rim: { mat: 'rim', points: 17000, draft: 0.032, fine: 0.017, wire: 0.075, move: [0, 0, 0] },
+      plate: { mat: 'plate', points: 8300, draft: 0.026, fine: 0.012, wire: 0.07, move: [0, 0, -1.1] },
+      pad: { mat: 'pad', points: 2000, draft: 0.022, fine: 0.01, wire: 0.08, move: [0, 0, 1.25] },
     },
     tags: [['Cover', 'pad', 0, -0.62, 0.05], ['Corona', 'rim', 0.15, 1.75, 0], ['Piastra', 'plate', 0.35, -0.62, -0.1]],
     ghost: true, fit: 1, lift: 0, tilt: [0, 0, 0],
@@ -22,11 +26,11 @@ export const OBJECTS = {
     },
   },
   razze: {
-    name: 'Volante a razze doppie',
+    label: 'Volante a razze doppie', note: 'Sei razze metalliche',
     parts: {
-      ring: { mat: 'rim', points: 14000, draft: 0.032, fine: 0.02, wire: 0.085, move: [0, 0, 0] },
-      arms: { mat: 'metal', points: 7500, draft: 0.026, fine: 0.014, wire: 0.06, move: [0, 0, 1.15] },
-      hub: { mat: 'pad', points: 6000, draft: 0.028, fine: 0.016, wire: 0.07, move: [0, 0, -1.2] },
+      ring: { mat: 'rim', points: 14000, draft: 0.032, fine: 0.015, wire: 0.085, move: [0, 0, 0] },
+      arms: { mat: 'metal', points: 7500, draft: 0.026, fine: 0.011, wire: 0.06, move: [0, 0, 1.15] },
+      hub: { mat: 'pad', points: 6000, draft: 0.028, fine: 0.012, wire: 0.07, move: [0, 0, -1.2] },
     },
     tags: [['Razze', 'arms', 0.32, -1.3, 0.1], ['Corona', 'ring', 0, 1.72, 0.1], ['Mozzo', 'hub', 0.4, 0.45, -0.2]],
     ghost: true, fit: 1, lift: 0, tilt: [0, 0, -0.16],
@@ -40,21 +44,23 @@ export const OBJECTS = {
     },
   },
   sedile: {
-    name: 'Schiumato di un sedile da corsa',
+    label: 'Sedile da corsa', note: 'Solo la schiuma, senza pelle',
     parts: {
-      backrest: { mat: 'foam', points: 14000, draft: 0.036, fine: 0.019, wire: 0.08, move: [0, 0.1, -0.7] },
-      headrest: { mat: 'foamDark', points: 3500, draft: 0.026, fine: 0.013, wire: 0.06, move: [0, 0.35, 0.75] },
-      cushion: { mat: 'foam', points: 11000, draft: 0.036, fine: 0.019, wire: 0.08, move: [0, -0.35, 0.75], axis: 'y' },
+      backrest: { mat: 'foam', points: 14000, draft: 0.03, fine: 0.0145, wire: 0.08, move: [0, 0.1, -0.7] },
+      headrest: { mat: 'foamDark', points: 3500, draft: 0.026, fine: 0.011, wire: 0.06, move: [0, 0.35, 0.75] },
+      cushion: { mat: 'foam', points: 11000, draft: 0.03, fine: 0.0145, wire: 0.08, move: [0, -0.35, 0.75], axis: 'y', lay: SEAT },
     },
     tags: [['Poggiatesta', 'headrest', 0, 1.98, 0.2], ['Schienale', 'backrest', -0.8, 0.5, 0.4], ['Seduta', 'cushion', 0, -1.45, 1.7]],
-    ghost: false, fit: 0.79, half: 1.2, rise: 0.12, lift: -0.8, tilt: [0.36, 0, 0.03],
-    mould: { foam: true, only: 'backrest', pins: [] },
+    ghost: false, fit: 0.79, half: 1.2, rise: 0.12, lift: -0.8, tilt: [0.26, 0, 0],
+    // Il sedile si guarda di fronte, appena girato per far vedere il volume
+    pose: { hero: [0.12, -0.34, 0], scan: [0.1, 0.24, 0, 0.36], explode: [0.08, -0.62, 0, 0.3], mould: [0.26, -0.86, 0, -0.04], inspect: [0.08, -0.4, 0] },
+    mould: { foam: true, ...FOAM_MOULD, span: 10.4, up: SEAT.up, pins: [] },
     text: {
       canvas: 'Modello 3D della schiuma di un sedile da corsa, senza rivestimento, ruotabile',
       hint: 'Trascina lo schiumato per ruotarlo',
       title: 'Ruota, seziona e controlla lo schiumato',
       help: 'Sezione per vedere gli spessori della schiuma, sformo per capire se il pezzo esce dallo stampo. Un doppio tocco lo raddrizza.',
-      mould: 'Lo schienale nasce a faccia in giù: la schiuma riempie la cavità e ne copia il fondo, con fianchetti, aperture e canali per la fodera. Linea di divisione, sformi e sfiati si decidono qui.',
+      mould: 'Schienale e poggiatesta sopra, seduta sotto: la schiuma si espande e riempie le cavità, con fianchetti, aperture e canali per la fodera. Linea di divisione, sformi e sfiati si decidono qui.',
     },
   },
 };

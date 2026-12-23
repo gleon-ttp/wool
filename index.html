@@ -14,6 +14,7 @@
 <link rel="modulepreload" href="js/stage.js">
 <link rel="modulepreload" href="js/source.js">
 <link rel="modulepreload" href="js/objects.js">
+<link rel="modulepreload" href="js/shade.js">
 <link rel="modulepreload" href="js/mould.js">
 <link rel="modulepreload" href="js/intro.js">
 <link rel="stylesheet" href="css/style.css">
@@ -34,15 +35,14 @@
 <button type="button" class="jump" id="salta">Salta</button>
 
 <section class="chooser" id="scelta" aria-labelledby="t-scelta" hidden>
-  <div class="ask">
-    <h2 id="t-scelta" tabindex="-1">Scegli il tuo oggetto</h2>
-    <p>Lo segui dalla scansione allo stampo, poi lo ispezioni da ogni lato.</p>
+  <h2 id="t-scelta" tabindex="-1">Scegli il tuo oggetto</h2>
+  <div class="ring" id="giostra"></div>
+  <div class="choice">
+    <button type="button" class="turn" id="gira-indietro" aria-label="Oggetto precedente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>
+    <p aria-live="polite"><strong id="nome-oggetto">Volante sportivo</strong> <span id="nota-oggetto">Corona, piastra e cover</span></p>
+    <button type="button" class="turn" id="gira-avanti" aria-label="Oggetto successivo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg></button>
   </div>
-  <div class="picks">
-    <button type="button" data-obj="sportivo"><i></i><span><strong>Volante sportivo</strong><small>Corona, piastra e cover</small></span></button>
-    <button type="button" data-obj="razze"><i></i><span><strong>Volante a razze doppie</strong><small>Sei razze metalliche</small></span></button>
-    <button type="button" data-obj="sedile"><i></i><span><strong>Sedile da corsa</strong><small>Solo la schiuma, senza pelle</small></span></button>
-  </div>
+  <button type="button" class="button" id="prendi">Scegli questo</button>
 </section>
 
 <header class="top">

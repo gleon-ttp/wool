@@ -1,5 +1,6 @@
 // Gli altri due oggetti (volante a razze doppie, schiumato del sedile), le piastre dello stampo e l'elenco dei pezzi.
 import { clamp, step, smin, smax, halfPolygon, roundedSlab, rim, plate, pad, solid as sportSolid } from './sdf.js';
+import { SEAT, FOAM_MOULD } from './objects.js';
 
 const { abs, min, max, hypot, atan2, sin, cos, PI, exp } = Math;
 
@@ -7,18 +8,23 @@ const { abs, min, max, hypot, atan2, sin, cos, PI, exp } = Math;
 function softOutline(points) {
   const n = points.length, at = (i) => (i < 0 ? [-points[-i][0], points[-i][1]] : i >= n ? [-points[2 * n - 2 - i][0], points[2 * n - 2 - i][1]] : points[i]);
   const curve = [];
-  for (let i = 0; i < n - 1; i++) for (let k = 0; k < 6; k++) {
-    const t = k / 6, p = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+  for (let i = 0; i < n - 1; i++) for (let k = 0; k < 14; k++) {
+    const t = k / 14, p = [at(i - 1), at(i), at(i + 1), at(i + 2)];
     curve.push([0, 1].map((c) => 0.5 * (2 * p[1][c] + (p[2][c] - p[0][c]) * t + (2 * p[0][c] - 5 * p[1][c] + 4 * p[2][c] - p[3][c]) * t * t + (3 * p[1][c] - p[0][c] - 3 * p[2][c] + p[3][c]) * t ** 3)));
   }
   curve.push(points[n - 1]);
   curve[0][0] = curve[curve.length - 1][0] = 0;
-  const f = halfPolygon(curve), N = 200, y0 = min(...points.map((p) => p[1])) - 0.7, y1 = max(...points.map((p) => p[1])) + 0.7, x1 = 2;
+  const f = halfPolygon(curve), H = 0.026, M = 3, x1 = 1.75, y0 = min(...points.map((p) => p[1])) - 0.6, y1 = max(...points.map((p) => p[1])) + 0.6;
+  const W = Math.ceil(x1 / H) + 2 * M, R = Math.ceil((y1 - y0) / H) + 2 * M;
   let grid = null;
+  // Lettura con spline cubica: anche la curvatura è continua, quindi niente sfaccettature nei riflessi
   return (x, y) => {
-    if (!grid) { grid = new Float32Array((N + 1) ** 2); for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) grid[j * (N + 1) + i] = f((i / N) * x1, y0 + ((y1 - y0) * j) / N); }
-    const u = clamp((abs(x) / x1) * N, 0, N - 1e-6), v = clamp(((y - y0) / (y1 - y0)) * N, 0, N - 1e-6), i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * (N + 1) + i;
-    return (grid[o] * (1 - a) + grid[o + 1] * a) * (1 - b) + (grid[o + N + 1] * (1 - a) + grid[o + N + 2] * a) * b;
+    if (!grid) { grid = new Float32Array(W * R); for (let j = 0; j < R; j++) for (let i = 0; i < W; i++) grid[j * W + i] = f((i - M) * H, y0 + (j - M) * H); }
+    const u = clamp(abs(x), 0, x1) / H + M, v = clamp(y - y0, 0, y1 - y0) / H + M, i = min(u | 0, W - 3), j = min(v | 0, R - 3), a = u - i, b = v - j;
+    const a0 = (1 - a) ** 3 / 6, a3 = (a * a * a) / 6, a1 = (3 * a * a * a - 6 * a * a + 4) / 6, a2 = 1 - a0 - a1 - a3;
+    const b0 = (1 - b) ** 3 / 6, b3 = (b * b * b) / 6, b1 = (3 * b * b * b - 6 * b * b + 4) / 6, b2 = 1 - b0 - b1 - b3;
+    const row = (o) => grid[o - 1] * a0 + grid[o] * a1 + grid[o + 1] * a2 + grid[o + 2] * a3, o = j * W + i;
+    return row(o - W) * b0 + row(o) * b1 + row(o + W) * b2 + row(o + 2 * W) * b3;
   };
 }
 
@@ -103,9 +109,8 @@ export function headrest(x, y, z) {
 const seatOutline = softOutline([
   [0, 0], [0.62, 0], [0.8, 0.3], [0.98, 0.95], [1.03, 1.45], [0.92, 1.82], [0.7, 1.95], [0.52, 1.82], [0.43, 1.55], [0.2, 1.44], [0, 1.43],
 ]);
-export function cushion(x, y0, z0) {
-  // Leggermente inclinata rispetto allo schienale
-  const c = 0.985, s = 0.174, py = y0 + 1.27, pz = z0 - 0.17, y = py * c + pz * s, z = pz * c - py * s;
+// Seduta nelle sue coordinate: y verso l'alto, z verso il bordo davanti
+function seat(x, y, z) {
   const ax = abs(x), d2 = seatOutline(x, z) - 0.12 + 0.1 * abs(y + 0.2), edge = 0.4 + 0.12 * step(0.2, 1.6, z);
   let top = 0.02 - 0.06 * bump(z, 0.5, 0.42) - 0.2 * step(1.25, 2.1, z); // il bordo davanti scende sotto le cosce
   top += 0.34 * step(edge - 0.02, edge + 0.42, ax) * (0.35 + 0.65 * bump(z, 0.75, 0.62));
@@ -114,30 +119,36 @@ export function cushion(x, y0, z0) {
   const low = -0.42, mid = (top + low) / 2, half = (top - low) / 2;
   return roundedSlab(d2, abs(y - mid) - half, 0.12) * 0.86;
 }
-// Nello stampo la schiuma sta a faccia in giù: la superficie in vista copia il fondo della cavità
-const foamSolid = (x, y, z) => backrest(x, y, -z) - 0.012;
+// Nell'insieme è leggermente inclinata rispetto allo schienale
+export function cushion(x, y0, z0) {
+  const c = Math.cos(SEAT.lean), s = Math.sin(SEAT.lean), y = y0 - SEAT.from[1], z = z0 - SEAT.from[2];
+  return seat(x, y * c + z * s, z * c - y * s);
+}
+// Nello stampo i pezzi stanno in piedi, con il davanti in vista: schienale e poggiatesta sopra, seduta sotto
+const foamSolid = (x, y, z) => min(y > SEAT.at[1] + 0.05 ? min(backrest(x, y - SEAT.up, z), headrest(x, y - SEAT.up, z)) : 9, y < SEAT.at[1] + 0.35 ? seat(x, z - SEAT.at[2], SEAT.at[1] - y) : 9) - 0.012;
 
 // --- Piastre con la cavità; il resto del portastampo è in mould.js ---
-const block = (x, y) => max(abs(x), abs(y)) - 2.3;
-const post = (x, y) => hypot(abs(x) - 2.0, abs(y) - 2.0);
-const mouldBack = (solid) => (x, y, z) => {
-  let d = max(block(x, y), z, -0.95 - z);
-  if (d < 0.3) {
-    let s = solid(x, y, z);
-    if (z > -0.12) s = min(s, solid(x, y, z - 0.06)); // sopra il pezzo non resta acciaio: il lato mobile è senza sottosquadri
-    d = max(d, -s);
-  }
-  return d;
+const plates = (solid, { w = 2.3, h = 2.3, deep = 0.72, sprue = true } = {}) => {
+  const block = (x, y) => max(abs(x) - w, abs(y) - h);
+  const back = (x, y, z) => {
+    let d = max(block(x, y), z, -0.95 - z);
+    if (d < 0.3) {
+      let s = solid(x, y, z);
+      if (z > -0.12) s = min(s, solid(x, y, z - 0.06)); // sopra il pezzo non resta acciaio: il lato mobile è senza sottosquadri
+      d = max(d, -s);
+    }
+    return d;
+  };
+  const front = (x, y, z) => {
+    let d = max(block(x, y), -z, z - deep);
+    if (d < 0.3) d = max(d, -solid(x, y, z), 0.15 - hypot(abs(x) - w + 0.3, abs(y) - h + 0.3), sprue ? -max(hypot(x, y - 0.05) - 0.06, 0.02 - z) : -9);
+    return d;
+  };
+  return {
+    mouldBack: { f: back, box: [-w - 0.1, -h - 0.1, -1.05, w + 0.1, h + 0.1, 0.1] },
+    mouldFront: { f: front, box: [-w - 0.1, -h - 0.1, -0.1, w + 0.1, h + 0.1, deep + 0.1] },
+  };
 };
-const mouldFront = (solid, sprue) => (x, y, z) => {
-  let d = max(block(x, y), -z, z - 0.72);
-  if (d < 0.3) d = max(d, -solid(x, y, z), 0.15 - post(x, y), sprue ? -max(hypot(x, y - 0.05) - 0.06, 0.02 - z) : -9);
-  return d;
-};
-const plates = (solid, sprue = true) => ({
-  mouldBack: { f: mouldBack(solid), box: [-2.4, -2.4, -1.05, 2.4, 2.4, 0.1] },
-  mouldFront: { f: mouldFront(solid, sprue), box: [-2.4, -2.4, -0.1, 2.4, 2.4, 0.82] },
-});
 
 export const PARTS = {
   sportivo: {
@@ -156,6 +167,6 @@ export const PARTS = {
     backrest: { f: backrest, smooth: true, box: [-1.4, -1.55, -0.4, 1.4, 2.1, 0.7] },
     headrest: { f: headrest, smooth: true, box: [-0.6, 0.85, -0.05, 0.6, 1.85, 0.5] },
     cushion: { f: cushion, smooth: true, box: [-1.3, -2.45, -0.25, 1.3, -0.8, 2.5] },
-    ...plates(foamSolid, false),
+    ...plates(foamSolid, { ...FOAM_MOULD, sprue: false }),
   },
 };

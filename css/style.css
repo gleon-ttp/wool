@@ -49,26 +49,33 @@ html, body { touch-action: manipulation; } /* niente zoom con il doppio tocco */
 #scena.drag, .surface.drag, .hold.drag { cursor: grabbing; }
 
 /* Apertura e scelta dell'oggetto */
-.opening, .choosing { overflow: hidden; }
+.opening, .choosing, .settling { overflow: hidden; }
 .opening body, .choosing body { overflow: hidden; }
 .opening :is(main, footer, .top), .choosing :is(main, footer, .top) { visibility: hidden; }
-main, .top { animation: arrive .7s both; }
-.opening :is(main, .top), .choosing :is(main, .top) { animation: none; }
+main, nav { animation: arrive .7s both; }
+.opening :is(main, nav), .choosing :is(main, nav) { animation: none; }
 @keyframes arrive { from { opacity: 0; } }
 .jump { position: fixed; z-index: 6; right: var(--gutter); bottom: max(22px, env(safe-area-inset-bottom)); padding: 12px 18px; border: 0; border-radius: 6px; background: rgb(255 255 255 / .55); font-weight: 600; cursor: pointer; }
 html:not(.opening) .jump { display: none; }
-.chooser { position: fixed; z-index: 4; inset: var(--notice) 0 0; display: flex; flex-direction: column; padding: clamp(24px, 4.5vh, 52px) var(--gutter) 24px; animation: arrive .7s .65s both; }
+.chooser { position: fixed; z-index: 4; inset: var(--notice) 0 0; display: flex; flex-direction: column; align-items: center; padding: clamp(66px, 9vh, 92px) 0 max(clamp(18px, 4vh, 40px), env(safe-area-inset-bottom)); animation: arrive .6s both; user-select: none; -webkit-user-select: none; }
 .chooser[hidden] { display: none; }
-.ask { text-align: center; }
-.ask h2:focus, h1:focus { outline: none; }
-.ask p { margin: 12px auto 0; font-size: 19px; }
-.picks { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(10px, 2vw, 32px); margin-top: 10px; }
-.picks button { display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 0 0 18px; border: 0; background: none; cursor: pointer; border-radius: 10px; -webkit-tap-highlight-color: transparent; }
-.picks i { flex: 1; min-height: 0; width: 100%; }
-.picks span { text-align: center; }
-.picks strong { display: block; font-size: clamp(21px, 2vw, 28px); font-weight: 600; font-stretch: 108%; line-height: 1.15; letter-spacing: -.015em; text-decoration: underline 2px transparent; text-underline-offset: .25em; transition: color .2s, text-decoration-color .2s; }
-.picks small { display: block; margin-top: 6px; font-size: 16px; color: var(--soft); }
-.picks button:hover strong, .picks button:focus-visible strong { color: var(--blue); text-decoration-color: currentColor; }
+.chooser h2 { padding-inline: var(--gutter); text-align: center; }
+.chooser h2:focus, h1:focus { outline: none; }
+.ring { flex: 1; min-height: 0; align-self: stretch; margin-block: 8px 14px; touch-action: none; cursor: grab; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.ring.drag { cursor: grabbing; }
+.choice { display: flex; align-items: center; justify-content: space-between; width: min(440px, 100% - 2 * var(--gutter)); }
+.choice p { text-align: center; font-size: 16px; line-height: 1.4; color: var(--soft); }
+.choice strong { display: block; font-size: 24px; font-weight: 600; font-stretch: 108%; line-height: 1.2; letter-spacing: -.015em; color: var(--ink); }
+.choice span { display: block; }
+.turn { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 6px; background: rgb(255 255 255 / .5); cursor: pointer; transition: background .2s; touch-action: manipulation; }
+.turn:hover { background: #fff; }
+.turn svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#prendi { margin-top: 16px; border: 0; min-width: 200px; cursor: pointer; touch-action: manipulation; }
+/* Il nome resta in testata già durante la scelta: lì si ricompongono i frammenti */
+.choosing .name { visibility: visible; pointer-events: none; }
+.name { transition: opacity .25s; }
+.landing .name { opacity: 0; }
+.landing .chooser { animation: none; opacity: 0; pointer-events: none; }
 
 .top {
   position: absolute; z-index: 5; left: 0; right: 0; padding: 22px var(--gutter); display: flex;
@@ -235,15 +242,8 @@ footer .wide { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px 48px; 
   .top { padding-block: 10px; }
   nav { font-size: 15px; gap: 16px; }
   nav a:nth-child(-n+2) { display: none; }
-  .ask h2 { font-size: 31px; }
-  .ask p { margin-top: 8px; font-size: 16px; }
-  .chooser { padding: 20px var(--gutter) 10px; }
-  .picks { grid-template-columns: none; grid-template-rows: repeat(3, 1fr); gap: 4px; }
-  .picks button { flex-direction: row; gap: 14px; padding: 0; text-align: left; }
-  .picks i { flex: 0 0 48%; height: 100%; }
-  .picks span { text-align: left; }
-  .picks button:nth-child(2) { flex-direction: row-reverse; }
-  .picks button:nth-child(2) span { flex: 1; }
+  .chooser h2 { font-size: 30px; }
+  .choice strong { font-size: 22px; }
   .hero { align-items: end; padding: 56svh var(--gutter) 34px; }
   .poster { --side: min(97.7vw, (56svh - 94px) * 1.25); left: calc(50% - var(--side) / 2); top: calc(28svh + 3px - var(--side) / 2); }
   .hero .copy, .step .copy { width: 100%; }

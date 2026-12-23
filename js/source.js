@@ -16,11 +16,10 @@ export function startMeshing(small) {
     asked.add(id);
     const mine = jobs.filter((j) => j.id === id), rest = jobs.filter((j) => j.id !== id);
     jobs.length = 0;
-    jobs.push(...mine,
+    jobs.push(...mine.filter((j) => j.kind === 'draft'), ...list(id, 'fine', 'fine').map((j) => ({ ...j, h: j.h * (small ? 1.12 : 1) })), ...mine.filter((j) => j.kind !== 'draft'),
       { id, part: 'mouldBack', kind: 'mould', h: 0.05 }, // bozza leggera, poi sostituita da quella fine
-      { id, part: 'mouldFront', kind: 'mould', h: small ? 0.04 : 0.03 },
-      ...list(id, 'fine', 'fine'),
-      { id, part: 'mouldBack', kind: 'mould', h: small ? 0.025 : 0.022, final: true }, ...rest);
+      { id, part: 'mouldFront', kind: 'mould', h: small ? 0.036 : 0.03 },
+      { id, part: 'mouldBack', kind: 'mould', h: 0.02, final: true }, ...rest);
     pool.forEach(feed);
   }
 
