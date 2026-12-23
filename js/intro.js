@@ -1,13 +1,13 @@
 // Apertura: WOOLTECH in 3D, con lo stesso carattere del nome in testata. Ci si avvicina, la scritta si sbriciola
 // negli stessi puntini della scansione, compare la giostra e i puntini si ricompongono da soli nel nome in alto.
-import * as THREE from '../vendor/three/three.js?v=43301338';
-import { SCAN } from './objects.js?v=43301338';
+import * as THREE from '../vendor/three/three.js?v=0020b370';
+import { SCAN } from './objects.js?v=0020b370';
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
 const smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
 // Secondi: avvicinamento lento, rincorsa, attesa sulla giostra, ritorno dei puntini, passaggio al testo vero
-const NEAR = 1.15, RUSH = 0.5, SHOW = 1.35, GATHER = 1.7, FADE = 0.3;
-const BOOM = NEAR + RUSH, MELT = 0.14, HOLD = 0.2, // il nome resta un attimo fatto di soli puntini
+const NEAR = 1.1, RUSH = 0.75, SHOW = 1.45, GATHER = 2.1, FADE = 0.3;
+const BOOM = NEAR + RUSH, MELT = 0.14, HOLD = 0.17, // il nome resta un attimo fatto di soli puntini
   BACK = BOOM + SHOW;
 
 // Contorni di Archivo (peso 700, larghezza 118%, millesimi di em) e posizione di ogni lettera, come nel CSS di .name
@@ -22,6 +22,9 @@ const GLYPHS = {
 };
 const WORD = [['W', 0], ['O', 1.0807], ['O', 2.0137], ['L', 2.9467], ['T', 3.4761], ['E', 4.2321], ['C', 5.0261], ['H', 5.8911]];
 const WIDTH = 6.764, CAP = 0.687, DEPTH = 0.2, ASCENT = 0.878;
+const AIM = 0.42; // punto della scritta in cui si entra: la T, con accanto la L
+const BURST = 45000;
+const ROWS = 7; // file di puntini che ricompongono il nome
 
 // Da comandi SVG assoluti (M L H V Q Z) a tracciati
 function contours(d) {
@@ -69,7 +72,15 @@ export class Intro {
     const key = new THREE.DirectionalLight(0xffffff, 2.6); key.position.set(-4, 5, 5); this.scene.add(key);
     this.camera = new THREE.PerspectiveCamera(28, 1, 0.02, 200);
     this.word = new THREE.Group(); this.scene.add(this.word);
-    this.ink = new THREE.MeshStandardMaterial({ color: 0x2b2e34, roughness: 0.3, metalness: 0.5, transparent: true });
+    this.ink = new THREE.MeshStandardMaterial({ color: 0x2b2e34, roughness: 0.3, metalness: 0.5 });
+    // La lettera si sgretola a granelli, della misura dei puntini che ne escono
+    this.melt = { value: 0 };
+    this.ink.onBeforeCompile = (s) => {
+      s.uniforms.melt = this.melt;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGrain;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrain = position;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGrain; uniform float melt;')
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (melt > 0.0 && fract(sin(dot(floor(vGrain * 480.0), vec3(12.99, 78.23, 37.72))) * 43758.5) < melt) discard;');
+    };
     this.build();
     renderer.compile(this.scene, this.camera);
   }
@@ -80,7 +91,7 @@ export class Intro {
   skip() { this.time = Math.max(this.time, BOOM + MELT); }
 
   build() {
-    const home = [], rand = [], R = Math.random, step = 0.0098;
+    const home = [], seat = [], rand = [], near = [], R = Math.random, step = 0.0075;
     for (const [c, x] of WORD) {
       const [shape, ...holes] = contours(GLYPHS[c]);
       shape.holes = holes;
@@ -99,39 +110,60 @@ export class Intro {
       };
       for (let py = -0.01; py < 0.71; py += step) for (let px = 0; px < 1.13; px += step) {
         const qx = px + (R() - 0.5) * step, qy = py + (R() - 0.5) * step;
-        if (inside(qx, qy)) { home.push(x + qx, qy, (R() - 0.5) * DEPTH); rand.push(R(), R(), R(), R()); }
+        if (inside(qx, qy)) { home.push(x + qx, qy, (R() - 0.5) * DEPTH); rand.push(R(), R(), R(), R()); if ('LT'.includes(c)) near.push(home.length - 3); }
       }
+    }
+    // All'esplosione si vedono solo le lettere centrali: i puntini delle altre partono da lì, così la nuvola è fitta
+    for (let i = 0; i < home.length; i += 3) {
+      const far = home[i] < WORD[3][1] || home[i] > WORD[6][1], j = far ? near[(R() * near.length) | 0] : i;
+      const s = far ? step : 0;
+      seat.push(home[j] + (R() - 0.5) * s, home[j + 1] + (R() - 0.5) * s, far ? (R() - 0.5) * DEPTH : home[j + 2]);
+    }
+    // Una raffica in più solo per l'esplosione: riempie lo schermo per un attimo e svanisce (posizione a -9: non torna)
+    const crowd = []; // le lettere che si vedono da vicino, con il tratto centrale più fitto
+    for (let i = 0; i < home.length; i += 3) if (home[i] > WORD[3][1] && home[i] < WORD[5][1] + 0.3) crowd.push(i);
+    for (let n = 0; n < BURST; n++) {
+      const j = crowd[(R() * crowd.length) | 0];
+      home.push(-9, 0, 0); rand.push(R(), R(), R(), R());
+      seat.push(home[j] + (R() - 0.5) * step, home[j + 1] + (R() - 0.5) * step, (R() - 0.5) * DEPTH);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(home, 3));
+    g.setAttribute('seat', new THREE.Float32BufferAttribute(seat, 3));
     g.setAttribute('rand', new THREE.Float32BufferAttribute(rand, 4));
     this.dust = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, depthTest: false,
-      uniforms: { blow: { value: 0 }, back: { value: 0 }, clock: { value: 0 }, dist: { value: 1 }, span: { value: 1 }, px: { value: 1 }, dotSize: { value: 1 }, scan: { value: new THREE.Color().setHex(SCAN, THREE.LinearSRGBColorSpace) }, logo: { value: new THREE.Vector3(0, 0, 1) }, wide: { value: new THREE.Vector2(1, 1) }, fade: { value: 1 } },
+      uniforms: { blow: { value: 0 }, back: { value: 0 }, clock: { value: 0 }, dist: { value: 1 }, span: { value: 1 }, px: { value: 1 }, dotSize: { value: 1 }, scan: { value: new THREE.Color().setHex(SCAN, THREE.LinearSRGBColorSpace) }, logo: { value: new THREE.Vector3(0, 0, 1) }, aim: { value: 0 }, wide: { value: new THREE.Vector2(1, 1) }, fade: { value: 1 } },
       vertexShader: `
-        attribute vec4 rand; varying float vInk; varying float vNear;
-        uniform float blow, back, clock, dist, span, px, dotSize; uniform vec3 logo; uniform vec2 wide;
+        attribute vec4 rand; attribute vec3 seat; varying float vInk; varying float vNear;
+        uniform float blow, back, clock, dist, span, px, dotSize; uniform vec3 logo; uniform vec2 wide; uniform float aim;
         vec2 spin(vec2 v, float a) { return mat2(cos(a), sin(a), -sin(a), cos(a)) * v; }
         void main() {
-          vec3 home = vec3(position.x - ${(WIDTH / 2).toFixed(4)}, position.y - ${(CAP / 2).toFixed(4)}, position.z);
+          vec3 home = vec3(seat.x - ${(WIDTH / 2).toFixed(4)} - aim, seat.y - ${(CAP / 2).toFixed(4)}, seat.z);
           // Si aprono girando e ondeggiando come quelli del volante; molti superano chi guarda
           float a = rand.x * 6.2832, r = 0.15 + rand.y;
           vec3 fly = vec3(-home.x * 0.8 * rand.z + cos(a) * r * wide.x * 0.62, sin(a) * r * wide.y * 0.62, dist * (-0.25 + 1.1 * rand.w * rand.w));
           vec3 p = home + fly * blow;
           p += blow * 0.018 * span * sin(clock * vec3(0.9, 1.1, 0.8) + rand.wzy * 9.0);
           p.xy = spin(p.xy, blow * -0.9);
-          // Ritorno: prima le lettere a sinistra, ogni puntino con il suo ritardo
-          float g = clamp((back - position.x / ${WIDTH} * 0.26 - rand.y * 0.22) / 0.52, 0.0, 1.0);
-          g = g * g * g * (g * (g * 6.0 - 15.0) + 10.0);
+          // Ritorno in file: ogni riga del nome ha la sua scia, che scende a ventaglio dal logo; dentro la scia uno dietro l'altro
+          float row = min(floor(position.y / ${CAP} * ${ROWS}.0), ${ROWS}.0 - 1.0), line = (row + 0.5) / ${ROWS}.0;
+          float g = clamp((back - position.x / ${WIDTH} * 0.24 - rand.y * 0.26) / 0.5, 0.0, 1.0);
+          if (position.x < -5.0) g = 0.0;
+          float join = smoothstep(0.0, 0.55, g), run = pow(1.0 - g, 2.2);
           vec3 to = vec3(logo.xy + position.xy * logo.z, 0.0);
-          p.z = min(p.z, mix(1e3, dist * 0.9, step(0.0001, g)));
-          p = mix(p, to, g);
-          p.xy = to.xy + spin(p.xy - to.xy, sin(g * 3.1416) * -0.7);
+          float s = run * length(wide) * 0.62, turn = mix(1.4, 0.05, line); // s: strada che manca al proprio posto
+          float bend = s / (s + 0.045 * length(wide));
+          vec3 track = to + vec3(s * cos(turn * bend), -s * sin(turn * bend), 0.0);
+          track.y += (logo.y + line * ${CAP} * logo.z - to.y) * smoothstep(0.0, 0.06, run) * 0.8;
+          track.xy += (rand.zw - 0.5) * 0.016 * wide.y * run; // un po' di disordine
+          p = mix(p, track, join);
           vec4 mv = viewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
           // Stesso lato in pixel dei puntini della scansione, appena più grandi se passano vicino
-          gl_PointSize = max(dotSize * px * clamp(dist / max(-mv.z, 0.01), 0.85, 2.0), 1.0);
+          gl_PointSize = max(dotSize * px * clamp(dist / max(-mv.z, 0.01), 0.85, 2.0) * mix(2.2, 1.0, smoothstep(0.0, 0.7, blow)), 1.0);
           vInk = smoothstep(0.93, 1.0, g); vNear = smoothstep(0.02, 0.1, -mv.z / dist);
+          if (position.x < -5.0) vNear *= 1.0 - smoothstep(0.45, 0.93, blow);
         }`,
       fragmentShader: `
         uniform float fade; uniform vec3 scan; varying float vInk; varying float vNear;
@@ -146,19 +178,23 @@ export class Intro {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const fill = (part) => WIDTH / (part * 2 * this.tan * this.camera.aspect); // distanza a cui la scritta occupa quella parte di larghezza
-    this.far = fill(0.5); this.mid = fill(0.86); this.close = fill(w < h ? 1.9 : 1.5);
+    this.far = fill(0.5); this.mid = fill(0.86); this.close = fill(1) * (w < h ? 0.8 : 0.66 * w / h) / WIDTH; // una lettera riempie lo schermo
   }
 
   frame(dt) {
     this.time += dt;
     const t = this.time, u = this.dust.uniforms, boom = t - BOOM;
     // Ci si avvicina piano, poi di colpo dentro la scritta
-    const a = 1 - (1 - clamp01(t / NEAR)) ** 2.4, b = clamp01((t - NEAR) / RUSH), rush = b * b * b, open = Math.max(boom - HOLD, 0);
-    const dist = 1 / ((1 / this.far) * (1 - a) + (1 / this.mid) * a + (1 / this.close - 1 / this.mid) * rush);
+    const a = 1 - (1 - clamp01(t / NEAR)) ** 2.4, b = clamp01((t - NEAR) / RUSH), open = Math.max(boom - HOLD, 0);
+    // La rincorsa ingrandisce sempre più in fretta fino a toccare la T, e non si ferma: si continua a entrare mentre si sbriciola
+    const zoom = Math.log(this.mid / this.close), push = boom > 0 ? 0.42 * (1 - Math.exp(-boom / 0.09)) : 0;
+    const dist = b > 0 ? this.mid * Math.exp(-zoom * b ** 2.2 - push) : 1 / ((1 / this.far) * (1 - a) + (1 / this.mid) * a);
+    const aim = AIM * smooth(b * 1.5);
+    this.word.position.x = -aim;
     this.word.rotation.set(-0.16 * (1 - a), -0.55 * (1 - a), 0);
     // Il solido svanisce mentre al suo posto restano i puntini, poi la nuvola si apre
     this.word.visible = boom < MELT; this.dots.visible = boom >= 0;
-    this.ink.opacity = 1 - clamp01(boom / MELT);
+    this.melt.value = clamp01(boom / MELT);
     const kick = open > 0 ? Math.max(1 - open / 0.35, 0) * 0.006 * dist : 0;
     this.camera.position.set(Math.sin(t * 90) * kick, Math.cos(t * 75) * kick, dist);
     this.camera.updateMatrixWorld();
@@ -167,6 +203,7 @@ export class Intro {
       const l = this.place?.() || { x: 20, y: 40, size: 20, dot: 0.6 };
       u.blow.value = 1 - Math.exp((-3.4 * open * open) / (open + 0.25)); u.back.value = back; u.clock.value = t; u.dist.value = dist;
       u.span.value = 2 * this.tan * dist * Math.max(this.camera.aspect, 1);
+      u.aim.value = aim;
       u.wide.value.set(2 * this.tan * dist * this.camera.aspect, 2 * this.tan * dist);
       u.px.value = px;
       u.logo.value.set((l.x - this.w / 2) * unit, (this.h / 2 - l.y) * unit, l.size * unit);

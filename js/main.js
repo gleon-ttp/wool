@@ -1,5 +1,5 @@
-import { startMeshing } from './source.js?v=43301338';
-import { OBJECTS } from './objects.js?v=43301338';
+import { startMeshing } from './source.js?v=0020b370';
+import { OBJECTS } from './objects.js?v=0020b370';
 
 const $ = (s) => document.querySelector(s);
 const small = matchMedia('(max-width: 860px)').matches;
@@ -28,7 +28,7 @@ start().catch((err) => {
 
 async function start() {
   if (broken) throw broken;
-  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=43301338'), import('./intro.js?v=43301338')]);
+  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=0020b370'), import('./intro.js?v=0020b370')]);
   const stage = new Stage(canvas, { small, reduced });
   const view = stage.view;
   const sections = [...document.querySelectorAll('[data-stage]')];
@@ -425,7 +425,7 @@ function carousel() {
   update();
 }
 
-// Pulsante di richiesta: cambia testo secondo la sezione e apre il form lì dove ci si trova
+// Pulsante di richiesta: cambia testo solo tra i tre blocchi della pagina (racconto, tecnica, lavori) e apre il form lì dove ci si trova
 function requests() {
   const ask = $('#chiedi'), box = $('#modulo'), form = $('#richiesta'), sent = $('#esito');
   if (!box.showModal) { document.querySelectorAll('[data-form]').forEach((b) => b.remove()); return; }

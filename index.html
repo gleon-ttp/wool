@@ -10,15 +10,15 @@
 <meta name="theme-color" content="#c3c5c8">
 <link rel="icon" href="assets/icona.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="vendor/three/three.js?v=43301338">
-<link rel="modulepreload" href="js/stage.js?v=43301338">
-<link rel="modulepreload" href="js/source.js?v=43301338">
-<link rel="modulepreload" href="js/objects.js?v=43301338">
-<link rel="modulepreload" href="js/shade.js?v=43301338">
-<link rel="modulepreload" href="js/mould.js?v=43301338">
-<link rel="modulepreload" href="js/intro.js?v=43301338">
-<link rel="stylesheet" href="css/style.css?v=43301338">
-<meta name="versione" content="43301338">
+<link rel="modulepreload" href="vendor/three/three.js?v=0020b370">
+<link rel="modulepreload" href="js/stage.js?v=0020b370">
+<link rel="modulepreload" href="js/source.js?v=0020b370">
+<link rel="modulepreload" href="js/objects.js?v=0020b370">
+<link rel="modulepreload" href="js/shade.js?v=0020b370">
+<link rel="modulepreload" href="js/mould.js?v=0020b370">
+<link rel="modulepreload" href="js/intro.js?v=0020b370">
+<link rel="stylesheet" href="css/style.css?v=0020b370">
+<meta name="versione" content="0020b370">
 <script>
   // Se il browser ha tenuto in memoria una pagina vecchia, la aggiorna (una volta sola per versione)
   fetch('versione.txt?' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then(async (v) => {
@@ -78,7 +78,7 @@
   </section>
 
   <div class="story" id="percorso">
-    <section class="step long" data-stage="scan" data-ask="Facci rilevare un pezzo" data-topic="Reverse engineering">
+    <section class="step long" data-stage="scan" data-ask="Richiedi un preventivo" data-topic="Reverse engineering">
       <div class="copy">
         <h2>Dal prototipo al modello matematico</h2>
         <p>Il reverse engineering parte da un oggetto che esiste già. La forma viene rilevata come nuvola di punti, ricostruita come reticolo e infine come superfici modificabili.</p>
@@ -90,13 +90,13 @@
         <p class="onward" id="avanti" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></svg>Continua a scorrere</p>
       </div>
     </section>
-    <section class="step" data-stage="explode" data-ask="Raccontaci la tua idea" data-topic="Sviluppo prodotto">
+    <section class="step" data-stage="explode" data-ask="Richiedi un preventivo" data-topic="Sviluppo prodotto">
       <div class="copy">
         <h2>Idee che si trasformano in realtà</h2>
         <p>Lo sviluppo prodotto parte da uno schizzo, un ingombro o un’esigenza. Nel co-design la forma si discute mentre nasce. Ogni componente trova il suo posto nell’assieme, e una modifica si valuta quando costa ancora poco.</p>
       </div>
     </section>
-    <section class="step" data-stage="mould" data-ask="Chiedi un preventivo" data-topic="Progettazione stampi">
+    <section class="step" data-stage="mould" data-ask="Richiedi un preventivo" data-topic="Progettazione stampi">
       <div class="copy">
         <h2>Dal pezzo allo stampo</h2>
         <p data-text="mould">Il volume del pezzo si sottrae ai due semistampi: quello che resta è la cavità. Linea di divisione, sformi, colonne di guida e raffreddamento si decidono qui.</p>
@@ -105,7 +105,7 @@
     <div class="tags" id="etichette" aria-hidden="true"><span>Cover</span><span>Corona</span><span>Piastra</span></div>
   </div>
 
-  <section class="processes" id="stampi" data-ask="Richiedi uno stampo" data-topic="Progettazione stampi">
+  <section class="processes" id="stampi" data-ask="Contattaci" data-topic="Progettazione stampi">
     <div class="wide">
       <h2>Fonderia, termoplastici e termoformatura chiedono stampi diversi</h2>
       <div class="trio">
@@ -194,7 +194,7 @@
     </div>
   </section>
 
-  <section class="where" data-ask="Fissa un incontro">
+  <section class="where" data-ask="Parlaci del tuo progetto">
     <div class="wide two">
       <div><h2>Anche nella vostra sede</h2><p>Posso spostarmi presso il cliente per seguire e discutere ogni fase del progetto davanti allo stesso modello.</p></div>
       <div><h2>Si lavora in Siemens NX</h2><p>È il software che uso per modellare i pezzi e progettare gli stampi.</p></div>
@@ -230,6 +230,6 @@
   <button type="button" class="shut" data-close aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </dialog>
 <noscript><style>.step{min-height:0!important}.inspect{display:none!important}</style></noscript>
-<script type="module" src="js/main.js?v=43301338"></script>
+<script type="module" src="js/main.js?v=0020b370"></script>
 </body>
 </html>

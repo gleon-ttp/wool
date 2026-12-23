@@ -1,7 +1,7 @@
-import * as THREE from '../vendor/three/three.js?v=43301338';
-import { buildMould } from './mould.js?v=43301338';
-import { OBJECTS, SCAN, SCAN_SPAN } from './objects.js?v=43301338';
-import { occlude, apart } from './shade.js?v=43301338';
+import * as THREE from '../vendor/three/three.js?v=0020b370';
+import { buildMould } from './mould.js?v=0020b370';
+import { OBJECTS, SCAN, SCAN_SPAN } from './objects.js?v=0020b370';
+import { occlude, apart } from './shade.js?v=0020b370';
 
 const SEAMS = [54, 84, 96, 126, 207, 333].map((d) => (d * Math.PI) / 180);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
