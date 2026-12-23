@@ -1,7 +1,7 @@
-import * as THREE from '../vendor/three/three.js?v=72c5d2bc';
-import { buildMould } from './mould.js?v=72c5d2bc';
-import { OBJECTS, SCAN, SCAN_SPAN } from './objects.js?v=72c5d2bc';
-import { occlude, apart } from './shade.js?v=72c5d2bc';
+import * as THREE from '../vendor/three/three.js?v=4d32de74';
+import { buildMould } from './mould.js?v=4d32de74';
+import { OBJECTS, SCAN, SCAN_SPAN } from './objects.js?v=4d32de74';
+import { occlude, apart } from './shade.js?v=4d32de74';
 
 const SEAMS = [54, 84, 96, 126, 207, 333].map((d) => (d * Math.PI) / 180);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -319,6 +319,7 @@ export class Stage {
   // Disegna un oggetto in un solo pixel, per averlo già sulla scheda grafica quando compare
   warm(id) {
     const r = this.renderer;
+    this.models[id].warm = true;
     for (const k in this.models) {
       const m = this.models[k];
       m.turn.visible = k === id; m.turn.scale.setScalar(1); m.ghost.visible = false;
@@ -620,7 +621,9 @@ export class Stage {
         const low = -H / 2 + front / 2 + H * 0.02, high = Math.min(H / 2 - behind / 2, low + front * 0.75);
         const bob = this.reduced ? 0 : (Math.sin(this.time * 0.9 + i * 2.1) * 0.03 + Math.sin(this.time * 0.53 + i * 4) * 0.022) * front;
         const x = (ring.x - w / 2) * unit + (Math.sin(g) / 0.866) * wide, y = (h / 2 - ring.y) * unit + high + (low - high) * near + bob;
-        size = m.ready ? (Math.max(behind + (front - behind) * near, 0.2) / 4) * m.def.fit : 0.0001;
+        // Chi arriva tardi compare uno alla volta, per non caricare tutto nello stesso fotogramma
+        if (m.ready && !m.warm && this.time - (this.last || 0) > 0.15) { m.warm = true; this.last = this.time; }
+        size = m.warm ? (Math.max(behind + (front - behind) * near, 0.2) / 4) * m.def.fit : 0.0001;
         m.turn.position.set(x, y, (near - 1) * 3);
         if (!this.reduced) { this.float(s, m.turn.position, (behind + (front - behind) * near) / 2, near, unit, dt); m.turn.position.add(s.at); }
         // Ogni oggetto mostra sempre il davanti, con una lenta oscillazione

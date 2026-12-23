@@ -1,5 +1,5 @@
-import { startMeshing } from './source.js?v=72c5d2bc';
-import { OBJECTS } from './objects.js?v=72c5d2bc';
+import { startMeshing } from './source.js?v=4d32de74';
+import { OBJECTS } from './objects.js?v=4d32de74';
 
 const $ = (s) => document.querySelector(s);
 const small = matchMedia('(max-width: 860px)').matches;
@@ -28,7 +28,7 @@ start().catch((err) => {
 
 async function start() {
   if (broken) throw broken;
-  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=72c5d2bc'), import('./intro.js?v=72c5d2bc')]);
+  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=4d32de74'), import('./intro.js?v=4d32de74')]);
   const stage = new Stage(canvas, { small, reduced });
   const view = stage.view;
   const sections = [...document.querySelectorAll('[data-stage]')];
@@ -338,7 +338,7 @@ async function start() {
   if (root.classList.contains('opening')) {
     $('#salta').onclick = () => { if (intro) intro.skip(); else choose(true); };
     addEventListener('keydown', (e) => { if (intro && ['Escape', 'Enter', ' '].includes(e.key)) { e.preventDefault(); intro.skip(); } });
-    canvas.addEventListener('pointerdown', () => intro?.skip());
+    canvas.addEventListener('pointerdown', () => { if (intro) intro.go = true; }); // il tocco fa partire la corsa, non la salta
     if (reduced) { choose(false); spinRing(0); }
     else { stage.prepare(); mode = 'intro'; root.classList.add('landing'); view.stage = 'choose'; intro = new Intro(stage.renderer, stage.scene.environment);
       // Dove si ricompone il nome: inizio, linea di base e corpo del testo vero
@@ -358,22 +358,19 @@ async function start() {
   resize();
   if (intro) stage.renderer.setPixelRatio(stage.sharp); // la scritta si vede da vicino: subito alla massima definizione
 
-  let before = performance.now(), lastMark = '', changed = 0, warm = -1, stride = 16;
+  let before = performance.now(), lastMark = '', changed = 0, warm = -1, stride = 16, born = 0;
   stage.renderer.setAnimationLoop((now) => {
     const ms = Math.max(now - before, 1), dt = Math.min(ms / 1000, 0.05), dragging = pointers.size > 0;
     before = now;
     // Durante la corsa e l'esplosione non entra in scena niente di nuovo: ogni caricamento sarebbe uno scatto
-    if (!intro?.go || mode === 'site' || (mode === 'choose' && !Object.values(stage.models).every((o) => o.ready))) stage.digest();
+    if (!intro || !intro.go || mode === 'site' || intro.open) stage.digest();
     if (intro && !intro.go) {
-      // La scritta resta sospesa finché i tre oggetti sono caricati, uno per fotogramma; poi si parte
-      const ids = Object.keys(stage.models);
-      if (warm < 0 && ids.every((id) => stage.models[id].ready)) {
-        warm = 0;
-        Promise.race([stage.renderer.compileAsync(stage.scene, stage.camera), new Promise((r) => setTimeout(r, 1500))]).catch(() => {}).then(() => { warm = 1; });
-      } else if (warm > 0 && warm <= ids.length) stage.warm(ids[warm++ - 1]);
-      else if (warm === ids.length + 1) { intro.prime(); warm++; }
-      else if (warm > ids.length + 1 && intro.air > 0.9) intro.go = true;
-      if (intro.air > 6) intro.go = true;
+      born ||= now;
+      // Mentre la scritta è sospesa si carica quello che è già pronto, una cosa per fotogramma.
+      // La corsa parte comunque dopo un secondo: gli oggetti in ritardo entrano nella giostra appena arrivano.
+      if (warm < 0) { intro.prime(); warm = 0; }
+      else { const id = Object.keys(stage.models).find((k) => stage.models[k].ready && !stage.models[k].warm); if (id) stage.warm(id); }
+      if (now - born > 1100) intro.go = true;
     }
     if (intro?.leaving && mode === 'intro') { choose(false); stage.renderer.setPixelRatio(stage.ratio); }
     if (mode === 'site') {

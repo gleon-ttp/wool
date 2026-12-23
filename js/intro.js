@@ -1,7 +1,7 @@
 // Apertura: WOOLTECH in 3D, con lo stesso carattere del nome in testata. Ci si avvicina, la scritta si sbriciola
 // negli stessi puntini della scansione, compare la giostra e i puntini si ricompongono da soli nel nome in alto.
-import * as THREE from '../vendor/three/three.js?v=72c5d2bc';
-import { SCAN } from './objects.js?v=72c5d2bc';
+import * as THREE from '../vendor/three/three.js?v=4d32de74';
+import { SCAN } from './objects.js?v=4d32de74';
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
 const smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
@@ -89,6 +89,7 @@ export class Intro {
 
   get done() { return this.time >= BACK + GATHER + FADE; }
   get leaving() { return this.time > BOOM + HOLD + 0.25; }
+  get open() { return this.time > BOOM + 0.9; } // esplosione finita
   get landed() { return this.time > BACK + GATHER; }
   skip() { this.go = true; this.time = Math.max(this.time, BOOM + MELT); }
 
