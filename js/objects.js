@@ -1,5 +1,7 @@
 // I tre oggetti tra cui scegliere: pezzi, posizioni e testi.
 // Per ogni pezzo: materiale, numero di punti della nuvola, passo della mesh (bozza e fine) e spostamento nell'esploso.
+export const SCAN = 0x2417f2; // luce dello scanner: puntini (anche dell'apertura), reticolo, facce di sezione
+export const SCAN_SPAN = 4.4; // unità inquadrate durante la scansione
 const WHEEL_PINS = [22, 62, 118, 158, 202, 246, 294, 338];
 
 // Seduta: posizione nell'insieme (from, inclinata di lean) e nello stampo (at, coricata); up alza lo schienale nello stampo

@@ -10,15 +10,15 @@
 <meta name="theme-color" content="#c3c5c8">
 <link rel="icon" href="assets/icona.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="vendor/three/three.js?v=882b2683">
-<link rel="modulepreload" href="js/stage.js?v=882b2683">
-<link rel="modulepreload" href="js/source.js?v=882b2683">
-<link rel="modulepreload" href="js/objects.js?v=882b2683">
-<link rel="modulepreload" href="js/shade.js?v=882b2683">
-<link rel="modulepreload" href="js/mould.js?v=882b2683">
-<link rel="modulepreload" href="js/intro.js?v=882b2683">
-<link rel="stylesheet" href="css/style.css?v=882b2683">
-<meta name="versione" content="882b2683">
+<link rel="modulepreload" href="vendor/three/three.js?v=43301338">
+<link rel="modulepreload" href="js/stage.js?v=43301338">
+<link rel="modulepreload" href="js/source.js?v=43301338">
+<link rel="modulepreload" href="js/objects.js?v=43301338">
+<link rel="modulepreload" href="js/shade.js?v=43301338">
+<link rel="modulepreload" href="js/mould.js?v=43301338">
+<link rel="modulepreload" href="js/intro.js?v=43301338">
+<link rel="stylesheet" href="css/style.css?v=43301338">
+<meta name="versione" content="43301338">
 <script>
   // Se il browser ha tenuto in memoria una pagina vecchia, la aggiorna (una volta sola per versione)
   fetch('versione.txt?' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then(async (v) => {
@@ -63,8 +63,10 @@
   </nav>
 </header>
 
+<button type="button" class="ask" id="chiedi" data-form hidden>Richiedi un preventivo</button>
+
 <main id="contenuto">
-  <section class="hero" id="inizio" data-stage="hero">
+  <section class="hero" id="inizio" data-stage="hero" data-ask="Richiedi un preventivo">
     <img class="poster" src="assets/volante.webp" width="1000" height="1000" loading="lazy" alt="">
     <div class="copy">
       <h1 id="t-hero" tabindex="-1">Modellazione&nbsp;3D e progettazione stampi</h1>
@@ -76,7 +78,7 @@
   </section>
 
   <div class="story" id="percorso">
-    <section class="step long" data-stage="scan">
+    <section class="step long" data-stage="scan" data-ask="Facci rilevare un pezzo" data-topic="Reverse engineering">
       <div class="copy">
         <h2>Dal prototipo al modello matematico</h2>
         <p>Il reverse engineering parte da un oggetto che esiste già. La forma viene rilevata come nuvola di punti, ricostruita come reticolo e infine come superfici modificabili.</p>
@@ -88,13 +90,13 @@
         <p class="onward" id="avanti" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></svg>Continua a scorrere</p>
       </div>
     </section>
-    <section class="step" data-stage="explode">
+    <section class="step" data-stage="explode" data-ask="Raccontaci la tua idea" data-topic="Sviluppo prodotto">
       <div class="copy">
         <h2>Idee che si trasformano in realtà</h2>
         <p>Lo sviluppo prodotto parte da uno schizzo, un ingombro o un’esigenza. Nel co-design la forma si discute mentre nasce. Ogni componente trova il suo posto nell’assieme, e una modifica si valuta quando costa ancora poco.</p>
       </div>
     </section>
-    <section class="step" data-stage="mould">
+    <section class="step" data-stage="mould" data-ask="Chiedi un preventivo" data-topic="Progettazione stampi">
       <div class="copy">
         <h2>Dal pezzo allo stampo</h2>
         <p data-text="mould">Il volume del pezzo si sottrae ai due semistampi: quello che resta è la cavità. Linea di divisione, sformi, colonne di guida e raffreddamento si decidono qui.</p>
@@ -103,7 +105,7 @@
     <div class="tags" id="etichette" aria-hidden="true"><span>Cover</span><span>Corona</span><span>Piastra</span></div>
   </div>
 
-  <section class="processes" id="stampi">
+  <section class="processes" id="stampi" data-ask="Richiedi uno stampo" data-topic="Progettazione stampi">
     <div class="wide">
       <h2>Fonderia, termoplastici e termoformatura chiedono stampi diversi</h2>
       <div class="trio">
@@ -147,7 +149,7 @@
     </div>
   </section>
 
-  <section class="inspect" id="ispezione" data-stage="inspect" aria-labelledby="t-isp">
+  <section class="inspect" id="ispezione" data-stage="inspect" data-ask="Contattaci" data-topic="Modellazione 3D" aria-labelledby="t-isp">
     <div class="head">
       <h2 id="t-isp" data-text="title">Ruota, seziona e controlla il volante</h2>
       <p data-text="help">Zebra per la continuità delle superfici, sformo per capire se il pezzo esce dallo stampo. Un gesto circolare fa sterzare il volante, un doppio tocco lo raddrizza.</p>
@@ -172,7 +174,7 @@
     </div>
   </section>
 
-  <section class="works" id="progetti">
+  <section class="works" id="progetti" data-ask="Parlaci del tuo progetto">
     <div class="wide">
       <h2>I miei progetti</h2>
       <p class="lead">Immagini tratte dal sito attuale di Wooltech.</p>
@@ -192,10 +194,11 @@
     </div>
   </section>
 
-  <section class="where">
+  <section class="where" data-ask="Fissa un incontro">
     <div class="wide two">
       <div><h2>Anche nella vostra sede</h2><p>Posso spostarmi presso il cliente per seguire e discutere ogni fase del progetto davanti allo stesso modello.</p></div>
       <div><h2>Si lavora in Siemens NX</h2><p>È il software che uso per modellare i pezzi e progettare gli stampi.</p></div>
+      <p class="closing"><button type="button" class="button" data-form>Compila il form</button></p>
     </div>
   </section>
 
@@ -207,7 +210,26 @@
     <p>I modelli 3D sono dimostrativi e generati via codice. I volanti sono ispirati a lavori mostrati sul sito, lo schiumato è una forma di fantasia.</p>
   </div>
 </footer>
+<dialog class="form" id="modulo" aria-labelledby="t-modulo">
+  <form method="dialog" id="richiesta">
+    <h2 id="t-modulo">Richiedi un preventivo</h2>
+    <p class="draft">Il form è dimostrativo: per ora non invia e non salva nulla.</p>
+    <label>Nome<input name="nome" autocomplete="name" required></label>
+    <label>Email<input type="email" name="email" autocomplete="email" required></label>
+    <label>Di cosa hai bisogno
+      <select name="tema"><option>Un preventivo</option><option>Modellazione 3D</option><option>Reverse engineering</option><option>Sviluppo prodotto</option><option>Progettazione stampi</option></select>
+    </label>
+    <label>Il tuo progetto<textarea name="testo" rows="4" required></textarea></label>
+    <button class="button">Invia la richiesta</button>
+  </form>
+  <div class="sent" id="esito" tabindex="-1" hidden>
+    <h2>Il form funziona</h2>
+    <p>Questa è un’anteprima: la richiesta non è stata inviata e i dati non sono stati salvati. Nel sito definitivo arriverà a Wooltech.</p>
+    <button type="button" class="button" data-close>Torna al sito</button>
+  </div>
+  <button type="button" class="shut" data-close aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</dialog>
 <noscript><style>.step{min-height:0!important}.inspect{display:none!important}</style></noscript>
-<script type="module" src="js/main.js?v=882b2683"></script>
+<script type="module" src="js/main.js?v=43301338"></script>
 </body>
 </html>

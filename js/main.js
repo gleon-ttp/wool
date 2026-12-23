@@ -1,5 +1,5 @@
-import { startMeshing } from './source.js?v=882b2683';
-import { OBJECTS } from './objects.js?v=882b2683';
+import { startMeshing } from './source.js?v=43301338';
+import { OBJECTS } from './objects.js?v=43301338';
 
 const $ = (s) => document.querySelector(s);
 const small = matchMedia('(max-width: 860px)').matches;
@@ -14,6 +14,7 @@ const trio = $('.trio');
 new IntersectionObserver(([e]) => trio.classList.toggle('live', e.isIntersecting)).observe(trio);
 
 carousel();
+requests();
 
 start().catch((err) => {
   // Senza WebGL la pagina resta leggibile, con un'immagine al posto del modello.
@@ -27,7 +28,7 @@ start().catch((err) => {
 
 async function start() {
   if (broken) throw broken;
-  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=882b2683'), import('./intro.js?v=882b2683')]);
+  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=43301338'), import('./intro.js?v=43301338')]);
   const stage = new Stage(canvas, { small, reduced });
   const view = stage.view;
   const sections = [...document.querySelectorAll('[data-stage]')];
@@ -274,6 +275,7 @@ async function start() {
   full.onclick = () => setFull(!root.classList.contains('full'));
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && root.classList.contains('full')) setFull(false); });
 
+  const scanFit = () => (innerWidth <= 860 ? Math.min(0.9, (0.56 * innerHeight - 100) / (innerWidth * 0.89)) : 0.84);
   // --- quale parte della storia è a schermo
   function read() {
     const h = innerHeight, narrow = innerWidth <= 860;
@@ -291,7 +293,7 @@ async function start() {
     view.stage = name;
     view.shift = narrow ? [0, name === 'inspect' ? (gap[0] + gap[1]) / 2 / (h - 56) - 0.5 : name === 'hero' ? (0.28 * h + 3) / (h - 56) - 0.5 : -0.18]
       : name === 'inspect' ? [0.08, 0.01 - bar / 2] : name === 'mould' ? [0.18, 0] : [0.235, 0.015];
-    view.fit = narrow ? (name === 'inspect' ? Math.min(0.98, (gap[1] - gap[0] - 12) / (innerWidth * 0.8)) : name === 'hero' ? Math.min(0.84, (0.56 * h - 94) / (innerWidth * 0.93)) : name === 'mould' ? Math.min(0.94, (0.56 * h - 75) / (innerWidth * 0.9)) : Math.min(0.9, (0.56 * h - 100) / (innerWidth * 0.89))) : name === 'hero' ? 0.86 : name === 'inspect' ? Math.min(0.8, 0.9 - bar) : 0.84;
+    view.fit = narrow ? (name === 'inspect' ? Math.min(0.98, (gap[1] - gap[0] - 12) / (innerWidth * 0.8)) : name === 'hero' ? Math.min(0.84, (0.56 * h - 94) / (innerWidth * 0.93)) : name === 'mould' ? Math.min(0.94, (0.56 * h - 75) / (innerWidth * 0.9)) : scanFit()) : name === 'hero' ? 0.86 : name === 'inspect' ? Math.min(0.8, 0.9 - bar) : 0.84;
     if (name !== 'inspect') view.zoom = 1;
     return true;
   }
@@ -338,7 +340,7 @@ async function start() {
       text.selectNodeContents(name);
       intro.place = () => {
         const q = text.getBoundingClientRect(), c = canvas.getBoundingClientRect(), size = parseFloat(getComputedStyle(name).fontSize);
-        return { x: q.left - c.left, y: (q.top + q.bottom) / 2 + (0.878 - 0.544) * size - c.top, size };
+        return { x: q.left - c.left, y: (q.top + q.bottom) / 2 + (0.878 - 0.544) * size - c.top, size, dot: stage.dotPixels(scanFit(), innerWidth <= 860 ? 0 : 0.235) };
       };
     }
   } else {
@@ -348,6 +350,7 @@ async function start() {
     dress(id); stage.select(id);
   }
   resize();
+  if (intro) stage.renderer.setPixelRatio(stage.sharp); // la scritta si vede da vicino: subito alla massima definizione
 
   let before = performance.now(), lastMark = '', changed = 0, warm = false;
   stage.renderer.setAnimationLoop((now) => {
@@ -420,4 +423,26 @@ function carousel() {
     if (step) { e.preventDefault(); go(index + step); }
   });
   update();
+}
+
+// Pulsante di richiesta: cambia testo secondo la sezione e apre il form lì dove ci si trova
+function requests() {
+  const ask = $('#chiedi'), box = $('#modulo'), form = $('#richiesta'), sent = $('#esito');
+  if (!box.showModal) { document.querySelectorAll('[data-form]').forEach((b) => b.remove()); return; }
+  let topic = null;
+  const seen = new IntersectionObserver((list) => {
+    for (const { isIntersecting, target } of list) if (isIntersecting) { ask.textContent = target.dataset.ask; topic = target.dataset.topic; }
+  }, { rootMargin: '-50% 0px -50% 0px' }); // conta la sezione a metà schermo
+  document.querySelectorAll('[data-ask]').forEach((s) => seen.observe(s));
+  ask.hidden = false;
+  document.querySelectorAll('[data-form]').forEach((b) => b.addEventListener('click', () => {
+    form.hidden = false; sent.hidden = true;
+    $('#t-modulo').textContent = b.textContent === 'Compila il form' ? 'Richiedi un preventivo' : b.textContent;
+    form.tema.value = topic ?? 'Un preventivo';
+    box.showModal();
+  }));
+  // Anteprima: nessun invio e nessun salvataggio
+  form.addEventListener('submit', (e) => { e.preventDefault(); form.reset(); form.hidden = true; sent.hidden = false; sent.focus(); });
+  box.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => box.close()));
+  box.addEventListener('click', (e) => { if (e.target === box) { const r = box.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) box.close(); } });
 }

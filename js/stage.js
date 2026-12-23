@@ -1,9 +1,8 @@
-import * as THREE from '../vendor/three/three.js?v=882b2683';
-import { buildMould } from './mould.js?v=882b2683';
-import { OBJECTS } from './objects.js?v=882b2683';
-import { occlude, apart } from './shade.js?v=882b2683';
+import * as THREE from '../vendor/three/three.js?v=43301338';
+import { buildMould } from './mould.js?v=43301338';
+import { OBJECTS, SCAN, SCAN_SPAN } from './objects.js?v=43301338';
+import { occlude, apart } from './shade.js?v=43301338';
 
-const SCAN = 0x2417f2; // luce dello scanner: punti, reticolo, facce di sezione
 const SEAMS = [54, 84, 96, 126, 207, 333].map((d) => (d * Math.PI) / 180);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
@@ -360,6 +359,13 @@ export class Stage {
   // Raggio su cui si misurano i gesti: a schermo è lo stesso per tutti gli oggetti, così girano allo stesso modo
   reach() { return 1.72 / (this.view.stage === 'mould' ? this.model.def.mould.span ? 9.8 / this.model.def.mould.span : 1 : this.model.def.fit); }
 
+  // Lato in pixel CSS di un puntino della scansione (come lo calcola PointsMaterial), per usare gli stessi nell'apertura
+  dotPixels(fit, shift) {
+    const [w, h] = [this.size.x, this.size.y], room = Math.min(1, (w / h) * (1 - Math.abs(shift) * 1.1));
+    const dist = SCAN_SPAN / fit / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * room);
+    return (this.mats.points.size * h * 0.5) / dist;
+  }
+
   // Punto toccato, letto sul piano del volante com'era all'inizio del gesto:
   // distanza dal centro (1 = corona) e angolo. Se è quasi di taglio si usa il cerchio visto sullo schermo.
   polar(x, y, frame) {
@@ -492,7 +498,7 @@ export class Stage {
 
     // Inquadratura
     const [w, h] = [this.size.x, this.size.y];
-    const span = { hero: 4.15, scan: 4.4, explode: 5, mould: def.mould.span || 9.8, inspect: 4.9 }[stage] / v.fit / (stage === 'mould' ? 1 : def.fit);
+    const span = { hero: 4.15, scan: SCAN_SPAN, explode: 5, mould: def.mould.span || 9.8, inspect: 4.9 }[stage] / v.fit / (stage === 'mould' ? 1 : def.fit);
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const room = Math.min(1, (w / h) * (1 - Math.abs(v.shift[0]) * 1.1));
     const dist = (span / (2 * tan * room)) / v.zoom;

@@ -48,6 +48,29 @@ html, body { touch-action: manipulation; } /* niente zoom con il doppio tocco */
 #scena.ready { opacity: 1; }
 #scena.drag, .surface.drag, .hold.drag { cursor: grabbing; }
 
+/* Richiesta: un pulsante sempre a portata, che apre il form senza perdere il punto della pagina */
+.ask { position: fixed; z-index: 5; right: var(--gutter); top: calc(var(--notice) + 26px); padding: 0 16px; line-height: 42px; border: 0; border-radius: 6px; background: var(--blue); color: #fff; font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; box-shadow: 0 0 0 1.5px rgb(255 255 255 / .75); transition: background .2s; touch-action: manipulation; animation: arrive .7s both; }
+.ask:hover { background: var(--ink); }
+.ask[hidden], .opening .ask, .full .ask { display: none; }
+.form { width: min(520px, 100% - 24px); max-height: calc(100dvh - 24px); margin: auto; padding: 28px clamp(20px, 5vw, 34px); border: 0; border-radius: 10px; background: #fff; color: var(--ink); overscroll-behavior: contain; }
+.form::backdrop { background: rgb(20 21 23 / .6); }
+.form[open] { animation: arrive .25s both; }
+html:has(.form[open]) { overflow: hidden; }
+.form h2 { font-size: 28px; padding-right: 48px; }
+.form form { display: grid; gap: 14px; }
+.form [hidden] { display: none; }
+.form label { display: grid; gap: 4px; font-size: 15px; font-weight: 500; }
+.form :is(input, select, textarea) { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #85898f; border-radius: 6px; background: #fff; color: var(--ink); font: 400 17px/1.4 Archivo, "Helvetica Neue", Arial, sans-serif; }
+.form textarea { display: block; resize: vertical; }
+.form .button { justify-self: start; border: 0; cursor: pointer; }
+.form .draft { font-size: 15px; color: var(--soft); }
+.sent { outline: none; }
+.sent p { margin: 14px 0 20px; }
+.shut { position: absolute; right: 12px; top: 18px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.shut svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.closing { grid-column: 1 / -1; }
+.closing .button { border: 0; cursor: pointer; }
+
 /* Apertura e scelta dell'oggetto */
 .opening, .choosing, .settling { overflow: hidden; }
 .opening body, .choosing body { overflow: hidden; }
@@ -82,7 +105,7 @@ html:not(.opening) .jump { display: none; }
 }
 .top a { pointer-events: auto; text-decoration: none; padding-block: 10px; }
 .name { font-size: 23px; font-weight: 700; font-stretch: 118%; letter-spacing: -.02em; }
-nav { display: flex; gap: clamp(16px, 2.6vw, 38px); font-weight: 500; font-size: 16px; }
+nav { margin-right: 220px; display: flex; gap: clamp(16px, 2.6vw, 38px); font-weight: 500; font-size: 16px; }
 nav a:hover, .link:hover { text-decoration: underline; }
 
 /* Le sezioni trasparenti lasciano passare il trascinamento al canvas */
@@ -240,7 +263,8 @@ footer .wide { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px 48px; 
   .name { font-size: 20px; }
   .top { padding-block: 10px; }
   nav { font-size: 15px; gap: 16px; }
-  nav a:nth-child(-n+2) { display: none; }
+  nav { display: none; } /* il posto è del pulsante di richiesta */
+  .ask { top: calc(var(--notice) + 14px); padding-inline: 13px; line-height: 40px; }
   .chooser h2 { font-size: 30px; }
   .choice strong { font-size: 22px; }
   .hero { align-items: end; padding: 56svh var(--gutter) 34px; }
@@ -268,8 +292,9 @@ footer .wide { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px 48px; 
   .gallery { --h: 74vw; padding-inline: 11vw 13vw; }
   .gallery li img { width: 78vw; }
   .gallery li:nth-child(n) { flex: 0 0 78vw; }
-  .inspect { height: auto; min-height: calc(100svh - var(--notice)); padding-bottom: 14px; padding-inline: 12px; }
+  .inspect { height: auto; min-height: calc(100svh - var(--notice)); padding-top: 66px; padding-bottom: 14px; padding-inline: 12px; }
   .inspect .head { padding-inline: 6px; }
+  .inspect .head h2 { font-size: 26px; }
   .surface { inset: 0 6%; }
   .hold { inset: 0 7% auto; height: calc(56svh - 40px); }
   .tools { gap: 8px 14px; padding: 10px; margin-top: 46svh; }

@@ -17,7 +17,7 @@ Nome, marchio, testi, loghi e foto dei lavori restano di proprietà del legittim
 Prima di un'eventuale pubblicazione servono l'approvazione del titolare, i file originali delle immagini e una verifica di questi punti:
 
 - le descrizioni dei processi (fonderia, termoplastici, termoformatura) e i nomi dati ai lavori sono stati scritti per la bozza;
-- mancano, di proposito, contatti, dati societari e informativa privacy.
+- mancano, di proposito, contatti, dati societari e informativa privacy: il form di richiesta è dimostrativo, non invia e non salva nulla (prima di collegarlo serve anche l’informativa).
 
 ## Avvio in locale
 
