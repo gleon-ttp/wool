@@ -50,6 +50,7 @@ button, input { font: inherit; color: inherit; }
 html, body { touch-action: manipulation; } /* niente zoom con il doppio tocco */
 .inspect, .inspect * { touch-action: pan-x pan-y; } /* nell'ispezione neanche con il pizzico */
 #scena { position: fixed; inset: var(--notice) 0 0; width: 100%; height: calc(100% - var(--notice)); z-index: 0; touch-action: pan-y; cursor: grab; opacity: 0; transition: opacity .35s; }
+#scritta { position: fixed; inset: var(--notice) 0 0; width: 100%; height: calc(100% - var(--notice)); z-index: 0; pointer-events: none; }
 #scena, .surface, .hold { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #scena.ready { opacity: 1; }
 #scena.drag, .surface.drag, .hold.drag { cursor: grabbing; }
@@ -85,7 +86,7 @@ main, nav { animation: arrive .7s both; }
 .opening :is(main, nav), .choosing :is(main, nav) { animation: none; }
 @keyframes arrive { from { opacity: 0; } }
 .jump { position: fixed; z-index: 6; right: var(--gutter); bottom: max(22px, env(safe-area-inset-bottom)); padding: 12px 18px; border: 0;  background: rgb(255 255 255 / .55); font-weight: 600; cursor: pointer; }
-html:not(.opening) .jump { display: none; }
+html:not(.opening) .jump, body:not(.live) .jump { display: none; }
 .chooser { position: fixed; z-index: 4; inset: var(--notice) 0 0; display: flex; flex-direction: column; align-items: center; padding: clamp(66px, 9vh, 92px) 0 max(clamp(18px, 4vh, 40px), env(safe-area-inset-bottom)); animation: arrive .7s .3s both; user-select: none; -webkit-user-select: none; }
 .chooser[hidden] { display: none; }
 .chooser h2 { padding-inline: var(--gutter); text-align: center; }
@@ -143,6 +144,12 @@ main { position: relative; z-index: 1; pointer-events: none; }
 .step.long { min-height: 360vh; }
 .step[data-stage=mould] { min-height: 320vh; }
 /* Il testo resta fermo al centro fino alla fine della sezione */
+/* Con mouse e rotella la storia è più corta: ogni scatto deve far succedere qualcosa */
+@media (min-width: 861px) and (hover: hover) and (pointer: fine) {
+  .step { min-height: 165vh; }
+  .step.long { min-height: 230vh; }
+  .step[data-stage=mould] { min-height: 210vh; }
+}
 .step .copy { position: sticky; top: 0; height: 100svh; display: flex; flex-direction: column; justify-content: center; width: min(35vw, 520px); padding-top: var(--notice); pointer-events: none; }
 .step .copy > * { pointer-events: auto; }
 .step .copy > p { margin-top: 20px; max-width: 46ch; }
@@ -392,3 +399,12 @@ footer .wide { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px 48px; 
 /* Telefoni stretti: nome e pulsante più lungo devono stare sulla stessa riga */
 @media (max-width: 386px) { .name { font-size: 18px; } .ask { font-size: 12px; padding-inline: 9px; } }
 @media (max-width: 345px) { .name { font-size: 16px; } .ask { font-size: 11px; padding-inline: 7px; } }
+/* Portatili bassi: il titolo e le tre fasi devono stare sotto la barra */
+@media (min-width: 861px) and (max-height: 780px) {
+  .step .copy { padding-top: 112px; }
+  .phase { margin-top: 12px; }
+  .phase button { padding-block: 5px; }
+  .phase svg { width: 46px; }
+  .phase strong { font-size: 25px; }
+  .step .copy > .onward { margin-top: 8px; }
+}

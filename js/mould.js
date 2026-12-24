@@ -2,8 +2,8 @@
 // Lato fisso: piastra cavità, piastra di fissaggio, anello di centraggio.
 // Lato mobile: piastra cavità, contropiastra, distanziali, tavolino di estrazione, piastra di fissaggio.
 // Per la schiuma lo stampo è più semplice: guscio in alluminio con coperchio, sfiati e chiusure, senza estrattori.
-import * as THREE from '../vendor/three/three.js?v=4d6ffea8';
-import { occlude } from './shade.js?v=4d6ffea8';
+import * as THREE from '../vendor/three/three.js?v=5c8c4839';
+import { occlude } from './shade.js?v=5c8c4839';
 
 // Acciaio rettificato fuori, cavità lucidata e più scura in profondità
 function steel(w, h) {

@@ -1,7 +1,7 @@
-import * as THREE from '../vendor/three/three.js?v=4d6ffea8';
-import { buildMould } from './mould.js?v=4d6ffea8';
-import { OBJECTS, SCAN, SCAN_SPAN } from './objects.js?v=4d6ffea8';
-import { occlude, apart } from './shade.js?v=4d6ffea8';
+import * as THREE from '../vendor/three/three.js?v=5c8c4839';
+import { buildMould } from './mould.js?v=5c8c4839';
+import { OBJECTS, SCAN, SCAN_SPAN } from './objects.js?v=5c8c4839';
+import { occlude, apart } from './shade.js?v=5c8c4839';
 
 const SEAMS = [54, 84, 96, 126, 207, 333].map((d) => (d * Math.PI) / 180);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -158,8 +158,8 @@ class Model {
 }
 
 export class Stage {
-  constructor(canvas, { small, reduced }) {
-    this.canvas = canvas; this.small = small; this.reduced = reduced;
+  constructor(canvas, { small, reduced, pc }) {
+    this.canvas = canvas; this.small = small; this.reduced = reduced; this.pc = pc;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     r.localClippingEnabled = true;
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -232,6 +232,7 @@ export class Stage {
     this.pose.set(m.turn.rotation.x, m.turn.rotation.y, m.turn.rotation.z);
     this.user.identity(); this.spin.set(0, 0, 0); this.goal = null; this.touched = false;
     this.view.stage = 'hero';
+    if (this.pc) return; // la definizione trovata durante la scelta resta quella giusta
     Object.assign(this, { quality: 1, pace: 16, idle: 16, count: 0, slow: 0, trial: null });
     this.sharp = Math.min(Math.max(devicePixelRatio, 2), 3);
   }
@@ -304,16 +305,26 @@ export class Stage {
   // Le mesh pronte entrano in scena una per fotogramma, quando lo decide chi chiama: tutte insieme si vedrebbe uno scatto
   digest() { if (this.inbox?.length) this.receive(this.inbox.shift()); }
 
-  // Prepara i materiali su un pezzo minuscolo, prima che si veda qualcosa: dopo resta solo da caricare le forme
-  prepare() {
+  // Prepara i materiali su un pezzo minuscolo, prima che si vedano: compilarli al volo farebbe uno scatto.
+  // Il browser li compila in parallelo, senza bloccare la pagina. 'more': tutto quello che si incontra scorrendo.
+  async prepare(more) {
     const g = geometry({ position: new Float32Array([0, 0, 0, 0.01, 0, 0, 0, 0.01, 0]), normal: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), shade: new Float32Array([1, 1, 1, 1, 1, 1]), index: new Uint32Array([0, 1, 2]) });
-    const box = new THREE.Group(), used = new Set(Object.values(OBJECTS).flatMap((o) => Object.values(o.parts).map((d) => d.mat)));
-    for (const name of used) box.add(new THREE.Mesh(g, this.mats[name]));
-    box.add(new THREE.Mesh(g, this.mats.chrome), new THREE.InstancedMesh(g, this.mats.thread, 1));
-    this.scene.add(box);
-    this.camera.position.set(0, 0, 15);
-    this.renderer.render(this.scene, this.camera);
-    box.removeFromParent(); g.dispose();
+    g.setAttribute('fly', new THREE.BufferAttribute(new Float32Array(12), 4));
+    const bare = g.clone().deleteAttribute('normal'); // linee e puntini non hanno normali: è un programma diverso
+    const m = this.mats, mesh = (n) => new THREE.Mesh(g, m[n]), set = new THREE.Group();
+    if (more) {
+      set.add(mesh('ghost'));
+      for (const id in this.models) {
+        const M = this.models[id];
+        if (!M.mould) { M.mould = buildMould(M.def.mould); M.mould.front.visible = M.mould.back.visible = false; M.turn.add(M.mould.front, M.mould.back); }
+        for (const k in M.mould.mats) set.add(k === 'edge' ? new THREE.LineSegments(bare, M.mould.mats[k]) : new THREE.Mesh(g, M.mould.mats[k]));
+      }
+      set.add(new THREE.Points(bare, m.points), new THREE.LineSegments(bare, m.wire), ...['hidden', 'cap', 'wireCap', 'zebra', 'draft'].map(mesh));
+    } else {
+      set.add(new THREE.LineSegments(bare, this.grid.material));
+      set.add(...[...new Set(Object.values(OBJECTS).flatMap((o) => Object.values(o.parts).map((d) => d.mat)))].map(mesh), mesh('chrome'), new THREE.InstancedMesh(g, m.thread, 1));
+    }
+    await Promise.race([this.renderer.compileAsync(set, this.camera, this.scene), new Promise((ok) => setTimeout(ok, 4000))]);
   }
 
   // Disegna un oggetto in un solo pixel, per averlo già sulla scheda grafica quando compare
@@ -387,7 +398,13 @@ export class Stage {
     this.size.set(w, h, 0);
     this.ratio = Math.min(Math.max(devicePixelRatio, 1.5), 2.5); // in movimento
     this.sharp = Math.min(Math.max(devicePixelRatio, 2), 3); // a scena ferma, anche oltre i pixel dello schermo
-    this.renderer.setPixelRatio(this.ratio);
+    if (this.pc) {
+      // Schermi grandi e schede grafiche spesso modeste: conta il totale dei pixel, non la densità
+      const cap = (mpx) => Math.sqrt((mpx * 1e6) / Math.max(w * h, 1));
+      this.ratio = Math.min(Math.max(devicePixelRatio, 1.25), 2, Math.max(cap(2.8), 1));
+      this.sharp = Math.max(this.ratio, Math.min(Math.max(devicePixelRatio, 2), cap(5.5)));
+    }
+    this.renderer.setPixelRatio(this.ratio * (this.pc ? this.quality : 1));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -462,6 +479,7 @@ export class Stage {
 
   // Durante il movimento, se il dispositivo fatica, cala la risoluzione; da fermo torna piena.
   adapt(ms, moving) {
+    if (this.pc) return this.tune(ms, moving);
     this.rest = moving ? 0 : this.rest + ms;
     if (moving && ms < 200) {
       this.pace += (ms - this.pace) * 0.12;
@@ -479,6 +497,29 @@ export class Stage {
     }
     const want = this.rest > 180 ? this.sharp : Math.max(this.ratio * this.quality, 1);
     if (Math.abs(want - this.renderer.getPixelRatio()) > 0.01) this.renderer.setPixelRatio(want);
+  }
+
+  // Sul computer si misura sempre, anche a scena ferma: quando si comincia a scorrere la definizione è già quella giusta.
+  // Scende finché il movimento è fluido e risale se si libera spazio; cambiarla costa uno scatto, quindi il meno possibile.
+  tune(ms, moving) {
+    this.rest = moving ? 0 : this.rest + ms;
+    this.pace += (Math.min(ms, 250) - this.pace) * 0.12;
+    this.count++;
+    const crisp = this.view.stage === 'inspect' && this.rest > 500 && this.quality === 1 && !this.heavy;
+    if (crisp) { // massima definizione solo da fermi nell'ispezione, dove si guarda da vicino
+      this.slow = this.renderer.getPixelRatio() === this.sharp && this.pace > 24 ? this.slow + 1 : 0;
+      if (this.slow > 20) this.heavy = true;
+    } else if (this.count > 16 && this.pace > 19.5 && this.quality > 0.5 && !this.locked) {
+      this.trial ??= this.pace;
+      this.quality = Math.max(this.quality * 0.84, 0.5); this.count = 0; this.fell = (this.fell || 0) + 1;
+      if (this.quality === 0.5) this.floor = true;
+    } else if (this.floor && this.count > 40) {
+      // Neanche al minimo è cambiato qualcosa: il limite non è la definizione, tanto vale vederci meglio
+      this.floor = false;
+      if (this.pace > this.trial * 0.88) { this.quality = 0.84; this.locked = true; }
+    } else if (!moving && this.quality < 1 && !this.locked && this.count > 360 && this.pace < 17.5 && this.fell < 9) { this.quality = Math.min(this.quality / 0.84, 1); this.count = 0; this.fell += 3; }
+    const want = crisp && !this.heavy ? this.sharp : this.ratio * this.quality;
+    if (Math.abs(want - this.renderer.getPixelRatio()) > 0.01) { this.renderer.setPixelRatio(want); this.pace = Math.min(this.pace, 17); this.count = 0; }
   }
 
   look(name) {
@@ -589,7 +630,7 @@ export class Stage {
     this.wallGroup.quaternion.setFromEuler(new THREE.Euler(-0.1, -0.24, 0.05));
     const plain = !v.section && n.explode < 0.02;
     for (const id in this.models) this.models[id].ghost.visible = false;
-    M.ghost.visible = def.ghost && n.wall > 0.5 && plain && !this.small && stage === 'hero';
+    M.ghost.visible = def.ghost && !this.fell && n.wall > 0.5 && plain && !this.small && stage === 'hero';
     M.ghost.quaternion.copy(this.turn.quaternion);
     M.ghost.quaternion.x *= -1; M.ghost.quaternion.y *= -1;
 

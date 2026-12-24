@@ -1,7 +1,7 @@
 // Apertura: WOOLTECH in 3D, con lo stesso carattere del nome in testata. Ci si avvicina, la scritta si sbriciola
 // negli stessi puntini della scansione, compare la giostra e i puntini si ricompongono da soli nel nome in alto.
-import * as THREE from '../vendor/three/three.js?v=4d6ffea8';
-import { SCAN } from './objects.js?v=4d6ffea8';
+import * as THREE from '../vendor/three/three.js?v=5c8c4839';
+import { SCAN } from './objects.js?v=5c8c4839';
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
 const smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
@@ -10,19 +10,8 @@ const BOOM = 2.1, SHOW = 1.45, GATHER = 2.1, FADE = 0.3;
 const MELT = 0.14, HOLD = 0.17, // il nome resta un attimo fatto di soli puntini
   BACK = BOOM + SHOW;
 
-// Contorni di Archivo (peso 700, larghezza 118%, millesimi di em) e posizione di ogni lettera, come nel CSS di .name
-export const GLYPHS = {
-  W: 'M224 0 10 687H187L305 276Q309 264 314 245Q318 227 322 208Q326 189 329 175H335Q337 186 340 200Q343 214 346 229Q348 243 351 255Q354 268 356 276L467 687H681L793 276Q796 264 800 246Q804 228 808 209Q812 190 814 175H820Q823 186 826 199Q829 213 833 227Q836 241 839 253Q842 266 845 276L964 687H1124L910 0H713L592 432Q588 447 584 465Q579 483 576 501Q573 519 571 532H566Q564 517 559 499Q555 480 551 462Q547 445 544 432L425 0Z',
-  O: 'M476 -12Q347 -12 253 29Q159 70 108 149Q57 229 57 343Q57 459 108 538Q159 617 253 658Q347 699 476 699Q607 699 701 658Q795 617 845 538Q896 459 896 343Q896 229 845 149Q795 70 701 29Q607 -12 476 -12ZM477 120Q533 120 578 134Q624 148 657 175Q690 201 708 241Q725 280 725 331V357Q725 408 708 447Q690 486 657 513Q624 539 578 553Q533 567 477 567Q421 567 375 553Q330 539 297 513Q264 486 246 447Q229 408 229 357V331Q229 280 246 241Q264 201 297 175Q330 148 375 134Q421 120 477 120Z',
-  L: 'M87 0V687H254V141H666V0Z',
-  T: 'M304 0V547H25V687H750V547H471V0Z',
-  E: 'M88 0V687H748V554H254V415H690V284H254V133H755V0Z',
-  C: 'M459 -12Q327 -12 237 28Q148 67 103 147Q57 226 57 344Q57 517 161 608Q264 699 458 699Q567 699 651 666Q734 633 782 571Q829 509 829 420H666Q666 467 639 500Q613 533 566 550Q519 567 456 567Q383 567 332 542Q281 517 255 470Q228 423 228 357V331Q228 265 255 218Q281 171 332 146Q383 120 456 120Q522 120 570 137Q618 153 644 186Q670 218 670 265H830Q830 178 783 116Q737 53 654 21Q570 -12 459 -12Z',
-  H: 'M87 0V687H254V420H659V687H825V0H659V280H254V0Z',
-};
-export const WORD = [['W', 0], ['O', 1.0807], ['O', 2.0137], ['L', 2.9467], ['T', 3.4761], ['E', 4.2321], ['C', 5.0261], ['H', 5.8911]];
-export const WIDTH = 6.764, CAP = 0.687, DEPTH = 0.2;
-export const ASCENT = 0.878;
+// Lettere, misure e galleggiamento stanno nella pagina (index.html), che disegna la scritta prima ancora che questo file arrivi
+export const { GLYPHS, WORD, WIDTH, CAP, DEPTH, ASCENT } = window.scritta;
 const AIM = 0.42; // punto della scritta in cui si entra: la T, con accanto la L
 const BURST = 45000;
 const ROWS = 7; // file di puntini che ricompongono il nome
@@ -85,7 +74,6 @@ export class Intro {
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (melt > 0.0 && fract(sin(dot(floor(vGrain * 480.0), vec3(12.99, 78.23, 37.72))) * 43758.5) < melt) discard;');
     };
     this.build();
-    renderer.compile(this.scene, this.camera);
   }
 
   get done() { return this.time >= BACK + GATHER + FADE; }
@@ -185,12 +173,11 @@ export class Intro {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const fill = (part) => WIDTH / (part * 2 * this.tan * this.camera.aspect); // distanza a cui la scritta occupa quella parte di larghezza
-    this.far = fill(w < h ? 0.66 : 0.54); this.close = fill(1) * (w < h ? 0.8 : 0.66 * w / h) / WIDTH; // una lettera riempie lo schermo
+    this.far = fill(window.scritta.part(w, h)); this.close = fill(1) * (w < h ? 0.8 : 0.66 * w / h) / WIDTH; // una lettera riempie lo schermo
   }
 
   frame(dt) {
-    this.air += dt;
-    if (this.go) this.time += dt;
+    if (this.go) { this.air += dt; this.time += dt; } else this.air = window.scritta.air; // sospesa: stesso orologio della scritta disegnata dalla pagina
     const t = this.time, u = this.dust.uniforms, boom = t - BOOM;
     // Un solo movimento continuo: parte da ferma, accelera senza mai rallentare e oltre il contatto si continua a entrare
     const c = clamp01(t / BOOM), open = Math.max(boom - HOLD, 0), zoom = Math.log(this.far / this.close);
@@ -199,12 +186,12 @@ export class Intro {
     const aim = AIM * smooth((c - 0.3) / 0.55);
     // Sospesa nel vuoto: la scritta e ogni lettera galleggiano, e si raddrizzano man mano che ci si arriva addosso
     const f = this.air, loose = 1 - smooth((c - 0.25) / 0.6);
-    this.word.position.set(-aim, Math.sin(f * 0.8) * 0.07 * loose, 0);
-    this.word.rotation.set((-0.1 + Math.sin(f * 0.62 + 1) * 0.07) * loose, (-0.34 + Math.sin(f * 0.47) * 0.16) * loose, Math.sin(f * 0.55 + 2) * 0.02 * loose);
+    const { word, letter } = window.scritta;
+    const [wp, wr] = word(f, loose);
+    this.word.position.set(-aim, wp[1], 0); this.word.rotation.set(...wr);
     this.word.children.forEach((m, i) => {
-      const p = i * 1.7;
-      m.position.set(m.userData.x, Math.sin(f * 1.05 + p) * 0.032 * loose, Math.sin(f * 0.8 + p * 1.6) * 0.14 * loose);
-      m.rotation.set(Math.sin(f * 0.9 + p * 1.3) * 0.09 * loose, Math.sin(f * 0.7 + p) * 0.13 * loose, Math.sin(f * 0.75 + p * 0.7) * 0.03 * loose);
+      const [p, r] = letter(f, loose, i);
+      m.position.set(m.userData.x, p[1], p[2]); m.rotation.set(...r);
     });
     // Il solido svanisce mentre al suo posto restano i puntini, poi la nuvola si apre
     this.word.visible = boom < MELT; this.dots.visible = boom >= 0;

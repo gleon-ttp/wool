@@ -1,9 +1,10 @@
-import { startMeshing } from './source.js?v=4d6ffea8';
-import { OBJECTS } from './objects.js?v=4d6ffea8';
+import { startMeshing } from './source.js?v=5c8c4839';
+import { OBJECTS } from './objects.js?v=5c8c4839';
 
 const $ = (s) => document.querySelector(s);
 const small = matchMedia('(max-width: 860px)').matches;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const pc = !small && matchMedia('(hover: hover) and (pointer: fine)').matches; // computer con mouse
 const canvas = $('#scena'), grip = $('#presa'), cover = $('#afferra'), hint = $('#suggerimento'), root = document.documentElement;
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 
@@ -13,17 +14,18 @@ try { source = startMeshing(small); } catch (e) { broken = e; }
 const trio = $('.trio');
 new IntersectionObserver(([e]) => trio.classList.toggle('live', e.isIntersecting)).observe(trio);
 
+glide();
 carousel();
 requests();
 bar();
 // Col tocco il nome perde i puntini e la pagina resta dov'è; riporta in cima solo da tastiera o senza animazioni
 $('.name').addEventListener('click', (e) => { e.preventDefault(); if (reduced || e.detail === 0) scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); });
-if (!reduced) import('./name.js?v=4d6ffea8').then((m) => m.livingName($('.name'))).catch(() => {});
+if (!reduced) import('./name.js?v=5c8c4839').then((m) => m.livingName($('.name'))).catch(() => {});
 
 start().catch((err) => {
   // Senza WebGL la pagina resta leggibile, con un'immagine al posto del modello.
   console.warn('Modello 3D non disponibile:', err);
-  document.body.classList.add('no3d');
+  document.body.classList.add('no3d'); window.scritta.stop();
   root.classList.remove('opening', 'choosing', 'landing');
   $('#scelta').hidden = true; $('#cambia').hidden = true;
   $('#ispezione').hidden = true;
@@ -32,8 +34,8 @@ start().catch((err) => {
 
 async function start() {
   if (broken) throw broken;
-  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=4d6ffea8'), import('./intro.js?v=4d6ffea8')]);
-  const stage = new Stage(canvas, { small, reduced });
+  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=5c8c4839'), import('./intro.js?v=5c8c4839')]);
+  const stage = new Stage(canvas, { small, reduced, pc });
   const view = stage.view;
   const sections = [...document.querySelectorAll('[data-stage]')];
   const phases = [...document.querySelectorAll('#fasi li')];
@@ -66,6 +68,7 @@ async function start() {
     source.request(id);
   }
   function choose(focus) {
+    window.scritta.stop();
     mode = 'choose'; view.stage = 'choose';
     root.classList.remove('opening'); root.classList.add('choosing');
     chooser.hidden = false;
@@ -143,7 +146,7 @@ async function start() {
     wheel = 0; pick(front());
     // L'inerzia della rotella non deve portare oltre la prima schermata
     root.classList.add('settling');
-    setTimeout(() => root.classList.remove('settling'), 700);
+    setTimeout(() => root.classList.remove('settling'), notch(e) ? 250 : 700);
   }, { passive: false });
 
   function spinRing(dt) {
@@ -344,7 +347,10 @@ async function start() {
     addEventListener('keydown', (e) => { if (intro && ['Escape', 'Enter', ' '].includes(e.key)) { e.preventDefault(); intro.skip(); } });
     canvas.addEventListener('pointerdown', () => { if (intro) intro.go = true; }); // il tocco fa partire la corsa, non la salta
     if (reduced) { choose(false); spinRing(0); }
-    else { stage.prepare(); mode = 'intro'; root.classList.add('landing'); view.stage = 'choose'; intro = new Intro(stage.renderer, stage.scene.environment);
+    else {
+      const word = new Intro(stage.renderer, stage.scene.environment);
+      await Promise.all([stage.prepare(), stage.renderer.compileAsync(word.scene, word.camera)]); // intanto la scritta della pagina continua a muoversi
+      mode = 'intro'; root.classList.add('landing'); view.stage = 'choose'; intro = word;
       // Dove si ricompone il nome: inizio, linea di base e corpo del testo vero
       const name = $('.name'), text = document.createRange();
       text.selectNodeContents(name);
@@ -360,7 +366,8 @@ async function start() {
     dress(id); stage.select(id);
   }
   resize();
-  if (intro) stage.renderer.setPixelRatio(stage.sharp); // la scritta si vede da vicino: subito alla massima definizione
+  stage.prepare(true);
+  if (intro && !pc) stage.renderer.setPixelRatio(stage.sharp); // la scritta si vede da vicino: subito alla massima definizione
 
   let before = performance.now(), lastMark = '', changed = 0, warm = -1, stride = 16, born = 0;
   stage.renderer.setAnimationLoop((now) => {
@@ -374,9 +381,9 @@ async function start() {
       // La corsa parte comunque dopo un secondo: gli oggetti in ritardo entrano nella giostra appena arrivano.
       if (warm < 0) { intro.prime(); warm = 0; }
       else { const id = Object.keys(stage.models).find((k) => stage.models[k].ready && !stage.models[k].warm); if (id) stage.warm(id); }
-      if (now - born > 1100) intro.go = true;
+      if (now - born > 900) intro.go = true;
     }
-    if (intro?.leaving && mode === 'intro') { choose(false); stage.renderer.setPixelRatio(stage.ratio); }
+    if (intro?.leaving && mode === 'intro') { choose(false); if (!pc) stage.renderer.setPixelRatio(stage.ratio); }
     if (mode === 'site') {
       if (!read()) return;
       const mark = `${scrollY} ${view.section} ${view.explode} ${view.zoom}`;
@@ -385,7 +392,7 @@ async function start() {
       stage.frame(dt, dragging);
       overlay();
     } else if (mode === 'choose') {
-      if (!intro) stage.adapt(ms, true);
+      if (!intro || pc) stage.adapt(ms, true);
       spinRing(dt);
       stage.frame(dt, false);
     }
@@ -399,9 +406,48 @@ async function start() {
       if (intro.done || (mode === 'site' && scrollY > 4)) {
         root.classList.remove('landing'); intro.dispose(); intro = null; }
     }
-    if (!canvas.classList.contains('ready') && (mode !== 'site' || stage.model.ready)) { canvas.classList.add('ready'); document.body.classList.add('live'); }
+    if (!canvas.classList.contains('ready') && (mode !== 'site' || stage.model.ready)) {
+      canvas.classList.add('ready'); document.body.classList.add('live');
+      setTimeout(window.scritta.stop, 400); // il 3D ha preso il posto della scritta, nella stessa posa
+    }
   });
   await failed;
+}
+
+// Uno scatto di rotella del mouse. I touchpad (e i mouse su Mac) mandano già tanti piccoli passi con la loro inerzia: lì fa tutto il sistema
+let soft = -1e4;
+function notch(e) {
+  const step = !/Mac/.test(navigator.platform) && (e.deltaMode === 1 || (e.wheelDeltaY && e.wheelDeltaY % 120 === 0));
+  if (!step) soft = e.timeStamp;
+  return step && e.timeStamp - soft > 300;
+}
+
+// Con la rotella la pagina scivola: ogni scatto porta lontano, più scatti di fila accelerano, e si ferma dolcemente
+function glide() {
+  if (!pc || reduced) return;
+  let to = null, at = 0, set = 0, before = 0, last = 0, rush = 1;
+  const stop = () => { to = null; };
+  const move = (now) => {
+    if (to === null) return;
+    if (Math.abs(scrollY - set) > 2) { to = null; return; } // qualcos'altro ha spostato la pagina
+    const dt = Math.min((now - before) / 1000, 0.1); before = now;
+    at += (to - at) * (1 - Math.exp(-7.5 * dt));
+    if (Math.abs(to - at) < 0.5) at = to;
+    scrollTo({ top: at, behavior: 'instant' }); set = scrollY;
+    if (at === to) to = null; else requestAnimationFrame(move);
+  };
+  addEventListener('wheel', (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.shiftKey || !e.deltaY || document.querySelector('dialog[open]') || ['opening', 'choosing', 'settling', 'full'].some((c) => root.classList.contains(c))) return;
+    if (!notch(e)) { stop(); return; }
+    e.preventDefault();
+    const n = e.wheelDeltaY ? -e.wheelDeltaY / 120 : e.deltaY / 3, end = root.scrollHeight - innerHeight;
+    rush = e.timeStamp - last < 180 ? Math.min(rush + 0.12, 2) : 1; last = e.timeStamp;
+    const idle = to === null;
+    if (idle || Math.sign(to - at) !== Math.sign(n)) { to = scrollY; }
+    if (idle) { at = set = scrollY; before = performance.now(); requestAnimationFrame(move); }
+    to = clamp(to + n * innerHeight * 0.25 * rush, 0, end);
+  }, { passive: false });
+  addEventListener('keydown', stop); addEventListener('pointerdown', stop);
 }
 
 // Carosello dei lavori: scorrimento nativo, con le foto laterali che ruotano e si allontanano

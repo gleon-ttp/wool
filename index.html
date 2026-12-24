@@ -11,15 +11,15 @@
 <link rel="icon" href="assets/icona.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/krypton-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="vendor/three/three.js?v=4d6ffea8">
-<link rel="modulepreload" href="js/stage.js?v=4d6ffea8">
-<link rel="modulepreload" href="js/source.js?v=4d6ffea8">
-<link rel="modulepreload" href="js/objects.js?v=4d6ffea8">
-<link rel="modulepreload" href="js/shade.js?v=4d6ffea8">
-<link rel="modulepreload" href="js/mould.js?v=4d6ffea8">
-<link rel="modulepreload" href="js/intro.js?v=4d6ffea8">
-<link rel="stylesheet" href="css/style.css?v=4d6ffea8">
-<meta name="versione" content="4d6ffea8">
+<link rel="modulepreload" href="vendor/three/three.js?v=5c8c4839">
+<link rel="modulepreload" href="js/stage.js?v=5c8c4839">
+<link rel="modulepreload" href="js/source.js?v=5c8c4839">
+<link rel="modulepreload" href="js/objects.js?v=5c8c4839">
+<link rel="modulepreload" href="js/shade.js?v=5c8c4839">
+<link rel="modulepreload" href="js/mould.js?v=5c8c4839">
+<link rel="modulepreload" href="js/intro.js?v=5c8c4839">
+<link rel="stylesheet" href="css/style.css?v=5c8c4839">
+<meta name="versione" content="5c8c4839">
 <script>
   if (location.search) history.replaceState(null, '', location.pathname + location.hash); // l'indirizzo resta sempre quello normale
   // Se il browser ha tenuto in memoria una pagina vecchia, la aggiorna (una volta sola per versione)
@@ -38,6 +38,77 @@
 <aside class="notice" aria-label="Avviso">
   <p><strong>Anteprima non ufficiale.</strong> Bozza di studio, non collegata al sito in produzione.</p>
 </aside>
+
+<canvas id="scritta" aria-hidden="true"></canvas>
+<script>
+// La scritta d'apertura, disegnata subito senza aspettare il 3D: stesse lettere, stessa posa e stessa prospettiva di js/intro.js, che poi le subentra
+window.scritta = (() => {
+  // Contorni di Archivo (peso 700, larghezza 118%, millesimi di em) e posizione di ogni lettera, come nel CSS di .name
+  const GLYPHS = {
+    W: 'M224 0 10 687H187L305 276Q309 264 314 245Q318 227 322 208Q326 189 329 175H335Q337 186 340 200Q343 214 346 229Q348 243 351 255Q354 268 356 276L467 687H681L793 276Q796 264 800 246Q804 228 808 209Q812 190 814 175H820Q823 186 826 199Q829 213 833 227Q836 241 839 253Q842 266 845 276L964 687H1124L910 0H713L592 432Q588 447 584 465Q579 483 576 501Q573 519 571 532H566Q564 517 559 499Q555 480 551 462Q547 445 544 432L425 0Z',
+    O: 'M476 -12Q347 -12 253 29Q159 70 108 149Q57 229 57 343Q57 459 108 538Q159 617 253 658Q347 699 476 699Q607 699 701 658Q795 617 845 538Q896 459 896 343Q896 229 845 149Q795 70 701 29Q607 -12 476 -12ZM477 120Q533 120 578 134Q624 148 657 175Q690 201 708 241Q725 280 725 331V357Q725 408 708 447Q690 486 657 513Q624 539 578 553Q533 567 477 567Q421 567 375 553Q330 539 297 513Q264 486 246 447Q229 408 229 357V331Q229 280 246 241Q264 201 297 175Q330 148 375 134Q421 120 477 120Z',
+    L: 'M87 0V687H254V141H666V0Z',
+    T: 'M304 0V547H25V687H750V547H471V0Z',
+    E: 'M88 0V687H748V554H254V415H690V284H254V133H755V0Z',
+    C: 'M459 -12Q327 -12 237 28Q148 67 103 147Q57 226 57 344Q57 517 161 608Q264 699 458 699Q567 699 651 666Q734 633 782 571Q829 509 829 420H666Q666 467 639 500Q613 533 566 550Q519 567 456 567Q383 567 332 542Q281 517 255 470Q228 423 228 357V331Q228 265 255 218Q281 171 332 146Q383 120 456 120Q522 120 570 137Q618 153 644 186Q670 218 670 265H830Q830 178 783 116Q737 53 654 21Q570 -12 459 -12Z',
+    H: 'M87 0V687H254V420H659V687H825V0H659V280H254V0Z',
+  };
+  const WORD = [['W', 0], ['O', 1.0807], ['O', 2.0137], ['L', 2.9467], ['T', 3.4761], ['E', 4.2321], ['C', 5.0261], ['H', 5.8911]];
+  const WIDTH = 6.764, CAP = 0.687, DEPTH = 0.2, ASCENT = 0.878, S = Math.sin;
+  const part = (w, h) => (w < h ? 0.66 : 0.54); // parte della larghezza occupata dalla scritta
+  // Galleggiamento: posizione e rotazione della scritta e di ogni lettera; loose va a 0 quando ci si arriva addosso
+  const word = (f, l) => [[0, S(f * 0.8) * 0.07 * l, 0], [(-0.1 + S(f * 0.62 + 1) * 0.07) * l, (-0.34 + S(f * 0.47) * 0.16) * l, S(f * 0.55 + 2) * 0.02 * l]];
+  const letter = (f, l, i, p = i * 1.7) => [[0, S(f * 1.05 + p) * 0.032 * l, S(f * 0.8 + p * 1.6) * 0.14 * l], [S(f * 0.9 + p * 1.3) * 0.09 * l, S(f * 0.7 + p) * 0.13 * l, S(f * 0.75 + p * 0.7) * 0.03 * l]];
+  const me = { GLYPHS, WORD, WIDTH, CAP, DEPTH, ASCENT, part, word, letter, air: 0, stop() {} };
+  const canvas = document.getElementById('scritta'), g = canvas.getContext('2d');
+  if (!g || !document.documentElement.classList.contains('opening')) { canvas.remove(); return me; }
+
+  const shapes = WORD.map(([c, x]) => {
+    const rings = []; let ring, px, py;
+    for (const [, k, args] of GLYPHS[c].matchAll(/([MLHVQZ])([^MLHVQZ]*)/g)) {
+      const n = (args.match(/-?\d+/g) || []).map((v) => v / 1000), to = (a, b) => { ring.push([a, b]); px = a; py = b; };
+      if (k === 'M') { rings.push(ring = []); to(n[0], n[1]); n.splice(0, 2); }
+      if (k === 'Q') for (let i = 0; i < n.length; i += 4) { const a = px, b = py; for (let j = 1; j < 7; j++) { const t = j / 6, u = 1 - t; to(u * u * a + 2 * u * t * n[i] + t * t * n[i + 2], u * u * b + 2 * u * t * n[i + 1] + t * t * n[i + 3]); } }
+      else if (k === 'H') to(n[0], py); else if (k === 'V') to(px, n[0]); else for (let i = 0; i < n.length; i += 2) to(n[i], n[i + 1]);
+    }
+    const half = Math.max(...rings[0].map((p) => p[0])) / 2;
+    return { x: x - WIDTH / 2 + half, rings: rings.map((r) => r.map(([a, b]) => [a - half, b - CAP / 2])) };
+  });
+  const turn = ([a, b, c]) => { // come THREE.Euler, ordine XYZ
+    const C = Math.cos, ca = C(a), sa = S(a), cb = C(b), sb = S(b), cc = C(c), sc = S(c);
+    return ([x, y, z]) => { const u = cc * x - sc * y, v = sc * x + cc * y, p = cb * u + sb * z, q = cb * z - sb * u; return [p, ca * v - sa * q, sa * v + ca * q]; };
+  };
+  const tan = Math.tan((28 * Math.PI) / 360);
+  function draw() {
+    const w = canvas.clientWidth, h = canvas.clientHeight, r = Math.min(devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * r) || canvas.height !== Math.round(h * r)) { canvas.width = Math.round(w * r); canvas.height = Math.round(h * r); }
+    g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+    const dist = WIDTH / (part(w, h) * 2 * tan * (w / h)), [wp, wr] = word(me.air, 1), W = turn(wr);
+    shapes.forEach(({ x, rings }, i) => {
+      const [p, rot] = letter(me.air, 1, i), L = turn(rot);
+      const at = ([a, b], z) => { const l = L([a, b, z]), q = W([l[0] + x, l[1] + p[1], l[2] + p[2]]), k = h / (2 * tan * (dist - q[2])); return [w / 2 + q[0] * k, h / 2 - (q[1] + wp[1]) * k]; };
+      const front = new Path2D(), side = new Path2D();
+      for (const ring of rings) {
+        const F = ring.map((q) => at(q, DEPTH / 2)), B = ring.map((q) => at(q, -DEPTH / 2));
+        F.forEach((q, n) => (n ? front.lineTo(...q) : front.moveTo(...q))); front.closePath();
+        F.forEach((a, n) => {
+          const m = (n + 1) % F.length, b = F[m], c = B[m], d = B[n], one = (c[0] - a[0]) * (d[1] - b[1]) - (c[1] - a[1]) * (d[0] - b[0]) > 0;
+          const quad = one ? [a, b, c, d] : [d, c, b, a]; // tutti nello stesso verso, così si sommano
+          quad.forEach((q, j) => (j ? side.lineTo(...q) : side.moveTo(...q))); side.closePath();
+        });
+      }
+      g.fillStyle = g.strokeStyle = '#21453b'; g.lineWidth = 0.6; g.fill(side); g.stroke(side);
+      g.fillStyle = '#08261f'; g.fill(front, 'evenodd');
+    });
+  }
+  let live = true, last = 0;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // L'orologio avanza al massimo di un fotogramma lungo: se il caricamento blocca la pagina la scritta aspetta, non salta
+  (function loop(now) { if (!live) return; if (last) me.air += Math.min((now - last) / 1000, 0.034); last = now || 0; draw(); if (!still) requestAnimationFrame(loop); })();
+  me.stop = () => { live = false; canvas.remove(); };
+  return me;
+})();
+</script>
 
 <canvas id="scena" role="img" aria-label="Modello 3D di un volante a tre razze, ruotabile"></canvas>
 
@@ -231,6 +302,6 @@
   <button type="button" class="shut" data-close aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </dialog>
 <noscript><style>.step{min-height:0!important}.inspect{display:none!important}</style></noscript>
-<script type="module" src="js/main.js?v=4d6ffea8"></script>
+<script type="module" src="js/main.js?v=5c8c4839"></script>
 </body>
 </html>

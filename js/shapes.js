@@ -1,6 +1,6 @@
 // Gli altri due oggetti (volante a razze doppie, schiumato del sedile), le piastre dello stampo e l'elenco dei pezzi.
-import { clamp, step, smin, smax, halfPolygon, roundedSlab, rim, plate, pad, solid as sportSolid } from './sdf.js?v=4d6ffea8';
-import { SEAT, FOAM_MOULD } from './objects.js?v=4d6ffea8';
+import { clamp, step, smin, smax, halfPolygon, roundedSlab, rim, plate, pad, solid as sportSolid } from './sdf.js?v=5c8c4839';
+import { SEAT, FOAM_MOULD } from './objects.js?v=5c8c4839';
 
 const { abs, min, max, hypot, atan2, sin, cos, PI, exp } = Math;
 
