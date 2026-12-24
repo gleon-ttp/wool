@@ -1,5 +1,5 @@
-import { startMeshing } from './source.js?v=5c8c4839';
-import { OBJECTS } from './objects.js?v=5c8c4839';
+import { startMeshing } from './source.js?v=ce1e3cb2';
+import { OBJECTS } from './objects.js?v=ce1e3cb2';
 
 const $ = (s) => document.querySelector(s);
 const small = matchMedia('(max-width: 860px)').matches;
@@ -20,7 +20,7 @@ requests();
 bar();
 // Col tocco il nome perde i puntini e la pagina resta dov'è; riporta in cima solo da tastiera o senza animazioni
 $('.name').addEventListener('click', (e) => { e.preventDefault(); if (reduced || e.detail === 0) scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); });
-if (!reduced) import('./name.js?v=5c8c4839').then((m) => m.livingName($('.name'))).catch(() => {});
+if (!reduced) import('./name.js?v=ce1e3cb2').then((m) => m.livingName($('.name'))).catch(() => {});
 
 start().catch((err) => {
   // Senza WebGL la pagina resta leggibile, con un'immagine al posto del modello.
@@ -34,7 +34,7 @@ start().catch((err) => {
 
 async function start() {
   if (broken) throw broken;
-  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=5c8c4839'), import('./intro.js?v=5c8c4839')]);
+  const [{ Stage }, { Intro }] = await Promise.all([import('./stage.js?v=ce1e3cb2'), import('./intro.js?v=ce1e3cb2')]);
   const stage = new Stage(canvas, { small, reduced, pc });
   const view = stage.view;
   const sections = [...document.querySelectorAll('[data-stage]')];
@@ -388,11 +388,11 @@ async function start() {
       if (!read()) return;
       const mark = `${scrollY} ${view.section} ${view.explode} ${view.zoom}`;
       if (mark !== lastMark) { lastMark = mark; changed = now; }
-      stage.adapt(ms, dragging || now - changed < 500 || stage.goal || stage.spin.lengthSq() > 0.01);
+      stage.adapt(ms, dragging || now - changed < (pc ? 160 : 500) || stage.goal || stage.spin.lengthSq() > 0.01);
       stage.frame(dt, dragging);
       overlay();
     } else if (mode === 'choose') {
-      if (!intro || pc) stage.adapt(ms, true);
+      if (!intro || pc) stage.adapt(ms, !pc || !!intro || !!swipe || Math.abs(ring.rot - ring.target) > 0.01);
       spinRing(dt);
       stage.frame(dt, false);
     }

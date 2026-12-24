@@ -1,7 +1,7 @@
-import * as THREE from '../vendor/three/three.js?v=5c8c4839';
-import { buildMould } from './mould.js?v=5c8c4839';
-import { OBJECTS, SCAN, SCAN_SPAN } from './objects.js?v=5c8c4839';
-import { occlude, apart } from './shade.js?v=5c8c4839';
+import * as THREE from '../vendor/three/three.js?v=ce1e3cb2';
+import { buildMould } from './mould.js?v=ce1e3cb2';
+import { OBJECTS, SCAN, SCAN_SPAN } from './objects.js?v=ce1e3cb2';
+import { occlude, apart } from './shade.js?v=ce1e3cb2';
 
 const SEAMS = [54, 84, 96, 126, 207, 333].map((d) => (d * Math.PI) / 180);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -162,6 +162,7 @@ export class Stage {
     this.canvas = canvas; this.small = small; this.reduced = reduced; this.pc = pc;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     r.localClippingEnabled = true;
+    this.timer = pc ? r.getContext().getExtension('EXT_disjoint_timer_query_webgl2') : null; this.load = null;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 0.95;
     this.scene = new THREE.Scene();
@@ -399,10 +400,12 @@ export class Stage {
     this.ratio = Math.min(Math.max(devicePixelRatio, 1.5), 2.5); // in movimento
     this.sharp = Math.min(Math.max(devicePixelRatio, 2), 3); // a scena ferma, anche oltre i pixel dello schermo
     if (this.pc) {
-      // Schermi grandi e schede grafiche spesso modeste: conta il totale dei pixel, non la densità
-      const cap = (mpx) => Math.sqrt((mpx * 1e6) / Math.max(w * h, 1));
-      this.ratio = Math.min(Math.max(devicePixelRatio, 1.25), 2, Math.max(cap(2.8), 1));
-      this.sharp = Math.max(this.ratio, Math.min(Math.max(devicePixelRatio, 2), cap(5.5)));
+      const cap = (mpx) => Math.sqrt((mpx * 1e6) / Math.max(w * h, 1)), own = Math.min(devicePixelRatio, 2);
+      this.sharp = Math.max(own, Math.min(Math.max(devicePixelRatio, 2), cap(9))); // da fermo
+      this.least = Math.min(Math.max(own, 1.5), this.sharp);
+      this.ratio = Math.max(Math.min(Math.max(own, 1.5), cap(5)), 1); // in movimento
+      this.floor = Math.min(Math.max(Math.min(own, cap(4)), 1) / this.ratio, 1);
+      this.quality = Math.max(this.quality, this.floor);
     }
     this.renderer.setPixelRatio(this.ratio * (this.pc ? this.quality : 1));
     this.renderer.setSize(w, h, false);
@@ -499,27 +502,44 @@ export class Stage {
     if (Math.abs(want - this.renderer.getPixelRatio()) > 0.01) this.renderer.setPixelRatio(want);
   }
 
-  // Sul computer si misura sempre, anche a scena ferma: quando si comincia a scorrere la definizione è già quella giusta.
-  // Scende finché il movimento è fluido e risale se si libera spazio; cambiarla costa uno scatto, quindi il meno possibile.
+  // Computer: da fermo si vede sempre alla massima definizione; in movimento si alleggerisce solo se la scheda grafica
+  // davvero non sta al passo, e mai sotto i pixel dello schermo. 'load' sono i millisecondi della scheda grafica, se il browser li dice.
   tune(ms, moving) {
     this.rest = moving ? 0 : this.rest + ms;
+    const still = this.rest > 220, pixel = this.renderer.getPixelRatio();
     this.pace += (Math.min(ms, 250) - this.pace) * 0.12;
     this.count++;
-    const crisp = this.view.stage === 'inspect' && this.rest > 500 && this.quality === 1 && !this.heavy;
-    if (crisp) { // massima definizione solo da fermi nell'ispezione, dove si guarda da vicino
-      this.slow = this.renderer.getPixelRatio() === this.sharp && this.pace > 24 ? this.slow + 1 : 0;
-      if (this.slow > 20) this.heavy = true;
-    } else if (this.count > 16 && this.pace > 19.5 && this.quality > 0.5 && !this.locked) {
-      this.trial ??= this.pace;
-      this.quality = Math.max(this.quality * 0.84, 0.5); this.count = 0; this.fell = (this.fell || 0) + 1;
-      if (this.quality === 0.5) this.floor = true;
-    } else if (this.floor && this.count > 40) {
-      // Neanche al minimo è cambiato qualcosa: il limite non è la definizione, tanto vale vederci meglio
-      this.floor = false;
-      if (this.pace > this.trial * 0.88) { this.quality = 0.84; this.locked = true; }
-    } else if (!moving && this.quality < 1 && !this.locked && this.count > 360 && this.pace < 17.5 && this.fell < 9) { this.quality = Math.min(this.quality / 0.84, 1); this.count = 0; this.fell += 3; }
-    const want = crisp && !this.heavy ? this.sharp : this.ratio * this.quality;
-    if (Math.abs(want - this.renderer.getPixelRatio()) > 0.01) { this.renderer.setPixelRatio(want); this.pace = Math.min(this.pace, 17); this.count = 0; }
+    const busy = this.load === null || this.load > 9; // fotogrammi lenti con la scheda grafica scarica: la definizione non c'entra
+    if (still) {
+      // Scende poco, quanto basta per restare fluida: da fermi conta di più la nitidezza
+      if (this.count > 30 && this.pace > 22 && busy && this.sharp > this.least) { this.sharp = Math.max(this.sharp * 0.87, this.least); this.count = 0; }
+    } else if (this.count > 16 && !this.locked) {
+      if (this.pace > 20 && busy && this.quality > this.floor) {
+        this.trial ??= this.pace; this.fell = true;
+        this.quality = Math.max(this.quality * 0.87, this.floor); this.count = 0;
+      } else if (this.quality === this.floor && this.trial && this.count > 40 && this.load === null) {
+        if (this.pace > this.trial * 0.88) { this.quality = 1; this.locked = true; } // non è servito a niente: meglio vederci bene
+        this.trial = null;
+      } else if (this.quality < 1 && this.count > 90 && this.pace < 17.5 && (this.load === null ? (this.tries = (this.tries || 0) + 1) < 4 : this.load < 6)) { this.quality = Math.min(this.quality / 0.87, 1); this.count = 0; }
+    }
+    const want = still ? this.sharp : Math.min(this.ratio * this.quality, this.sharp);
+    if (Math.abs(want - pixel) > 0.01) { this.renderer.setPixelRatio(want); this.pace = 17; this.count = 0; this.load = this.load && (this.load * want * want) / (pixel * pixel); }
+  }
+
+  // Disegna, misurando ogni tanto quanto ci mette la scheda grafica
+  draw() {
+    const r = this.renderer, x = this.timer;
+    if (!x) { r.render(this.scene, this.camera); return; }
+    const gl = r.getContext();
+    if (this.query && gl.getQueryParameter(this.query.q, gl.QUERY_RESULT_AVAILABLE)) {
+      const t = gl.getQueryParameter(this.query.q, gl.QUERY_RESULT) / 1e6;
+      if (!gl.getParameter(x.GPU_DISJOINT_EXT) && this.query.at === r.getPixelRatio() && t > 0) this.load = this.load === null ? t : this.load + (t - this.load) * 0.3;
+      gl.deleteQuery(this.query.q); this.query = null;
+    }
+    const q = this.query ? null : gl.createQuery();
+    if (q) gl.beginQuery(x.TIME_ELAPSED_EXT, q);
+    r.render(this.scene, this.camera);
+    if (q) { gl.endQuery(x.TIME_ELAPSED_EXT); this.query = { q, at: r.getPixelRatio() }; }
   }
 
   look(name) {
@@ -634,7 +654,7 @@ export class Stage {
     M.ghost.quaternion.copy(this.turn.quaternion);
     M.ghost.quaternion.x *= -1; M.ghost.quaternion.y *= -1;
 
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
     this.fresh = false;
   }
 
@@ -690,7 +710,7 @@ export class Stage {
     this.wallGroup.quaternion.setFromEuler(new THREE.Euler(-0.1, -0.24, 0.05));
     this.camera.position.set(0, 0, n.dist);
     this.camera.setViewOffset(w, h, -n.ox, -n.oy, w, h);
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
     this.fresh = false;
   }
 

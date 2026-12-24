@@ -1,7 +1,7 @@
 // Il nome in testata è fatto di puntini: toccandolo se ne staccano un po', cadono e tornano a richiudere le lettere.
 // Le parti non toccate restano disegnate con i contorni veri; si toglie solo la casella di ogni puntino in volo.
-import { GLYPHS, WORD, WIDTH, ASCENT } from './intro.js?v=5c8c4839';
-import { SCAN } from './objects.js?v=5c8c4839';
+import { GLYPHS, WORD, WIDTH, ASCENT } from './intro.js?v=ce1e3cb2';
+import { SCAN } from './objects.js?v=ce1e3cb2';
 
 const STEP = 1.1, SIDE = 60, ABOVE = 30, BELOW = 130; // pixel: lato di un puntino e spazio attorno al nome in cui può volare
 const FLY = '#' + SCAN.toString(16).padStart(6, '0');
